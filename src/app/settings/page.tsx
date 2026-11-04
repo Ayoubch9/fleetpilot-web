@@ -4,7 +4,13 @@ import SettingsCenter from "./settings-center";
 import { isPublicBetaEnabled } from "@/lib/beta-access";
 import styles from "./settings-control-center.module.css";
 
-export default async function SettingsPage() {
+export default async function SettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  const params = await searchParams;
+  const initialBusinessCosts = params.tab === "business-costs";
   const publicBeta = isPublicBetaEnabled();
   const {
     supabase,
@@ -132,6 +138,7 @@ export default async function SettingsPage() {
         </div>
 
         <SettingsCenter
+          initialBusinessCosts={initialBusinessCosts}
           userId={user.id}
           companyId={membership?.company_id || ""}
           fullName={fullName}

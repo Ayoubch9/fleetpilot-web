@@ -95,6 +95,7 @@ const defaultPreferences: Preferences = {
 };
 
 export default function SettingsCenter({
+  initialBusinessCosts,
   userId,
   companyId,
   fullName,
@@ -113,6 +114,7 @@ export default function SettingsCenter({
   subscriptionInfo,
   publicBeta,
 }: {
+  initialBusinessCosts: boolean;
   userId: string;
   companyId: string;
   fullName: string;
@@ -133,7 +135,9 @@ export default function SettingsCenter({
   publicBeta: boolean;
 }) {
   const router = useRouter();
-  const [tab, setTab] = useState<SettingsTab>("profile");
+  const [tab, setTab] = useState<SettingsTab>(
+    initialBusinessCosts ? "business-costs" : "profile"
+  );
   const [name, setName] = useState(fullName);
   const [businessRole, setBusinessRole] = useState(initialBusinessRole);
   const [avatar, setAvatar] = useState<string | null>(avatarUrl);
@@ -776,7 +780,18 @@ async function removeAvatar() {
           { key: "legal", label: "Legal & Privacy" },
           { key: "security", label: "Security" },
         ]}
-        onChange={(key) => setTab(key as SettingsTab)}
+        onChange={(key) => {
+          const nextTab = key as SettingsTab;
+          setTab(nextTab);
+          if (
+            nextTab !== "business-costs" &&
+            new URLSearchParams(window.location.search).get("tab") === "business-costs"
+          ) {
+            const url = new URL(window.location.href);
+            url.searchParams.delete("tab");
+            window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+          }
+        }}
       />
 
       {message && <div className="fp-settings-global-message">{message}</div>}

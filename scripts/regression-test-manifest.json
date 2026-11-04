@@ -84,6 +84,7 @@
   "settlement-history.test.cjs",
   "settlement-split-fixed-company-fees.test.cjs",
   "shared-tabs-card-alignment.test.cjs",
+  "sidebar-navigation-groups.test.cjs",
   "signout-feedback-v4_6_6.test.cjs",
   "signup-visual-polish.test.cjs",
   "stable-responsive-system.test.cjs",

@@ -51,14 +51,15 @@ type AppShellProps = {
   children: React.ReactNode;
 };
 
-const operations = [
-  ["overview", "Dashboard", "/dashboard", "home"],
-  ["loads", "Loads", "/loads", "load"],
-  ["decision", "Load Decision", "/load-decision", "decision"],
-  ["trucks", "Trucks", "/trucks", "truck"],
-  ["expenses", "Expenses", "/expenses", "expense"],
-  ["maintenance", "Maintenance", "/maintenance", "maintenance"],
-  ["reimbursements", "Reimbursements", "/reimbursements", "reimbursements"],
+const loadPages = [
+  ["loads", "Loads", "/loads"],
+  ["decision", "Load Decision", "/load-decision"],
+] as const;
+
+const expensePages = [
+  ["expenses", "Expenses", "/expenses"],
+  ["maintenance", "Maintenance", "/maintenance"],
+  ["business-costs", "Business Costs", "/settings?tab=business-costs"],
 ] as const;
 
 const analytics = [
@@ -162,11 +163,27 @@ export default async function AppShell({
         </div>
 
         <div className="fp-scroll flex-1 overflow-y-auto px-3 pb-3">
-          <NavSection
-            title=""
-            items={operations}
-            active={active}
-          />
+          <div className="space-y-[3px]">
+            <SideItem href="/dashboard" label="Dashboard" icon="home" active={active === "overview"} />
+            <SidebarGroup
+              label="Loads"
+              icon="load"
+              expanded={active === "loads" || active === "decision"}
+              active={active === "loads" || active === "decision"}
+              items={loadPages}
+              activePage={active}
+            />
+            <SideItem href="/trucks" label="Trucks" icon="truck" active={active === "trucks"} />
+            <SidebarGroup
+              label="Expenses"
+              icon="expense"
+              expanded={active === "expenses" || active === "maintenance" || active === "settings"}
+              active={active === "expenses" || active === "maintenance"}
+              items={expensePages}
+              activePage={active}
+            />
+            <SideItem href="/reimbursements" label="Reimbursements" icon="reimbursements" active={active === "reimbursements"} />
+          </div>
           <NavSection
             title="Analytics"
             items={analytics}
@@ -307,6 +324,62 @@ function NavSection({
         ))}
       </div>
     </div>
+  );
+}
+
+function SidebarGroup({
+  label,
+  icon,
+  expanded,
+  active,
+  items,
+  activePage,
+}: {
+  label: string;
+  icon: string;
+  expanded: boolean;
+  active: boolean;
+  items: readonly (readonly [string, string, string])[];
+  activePage: ActivePage;
+}) {
+  return (
+    <details className="fp-sidebar-group group" open={expanded}>
+      <summary
+        className={`flex min-h-[39px] cursor-pointer list-none items-center gap-[11px] rounded-[9px] px-[13px] text-[12px] font-[600] tracking-[-.01em] transition [&::-webkit-details-marker]:hidden ${
+          active
+            ? "bg-[#e8f5ec] text-[#166534]"
+            : "text-[#334155] hover:bg-[#edf2f7] hover:text-[#102238]"
+        }`}
+      >
+        <NavigationIcon type={icon} />
+        <span className="flex-1">{label}</span>
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 20 20"
+          className="h-3.5 w-3.5 transition-transform group-open:rotate-180"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+        >
+          <path d="m5 7.5 5 5 5-5" />
+        </svg>
+      </summary>
+      <div className="ml-[19px] mt-[2px] space-y-[2px] border-l border-white/10 pl-[10px]">
+        {items.map(([key, itemLabel, href]) => (
+          <Link
+            key={key}
+            href={href}
+            className={`flex min-h-[33px] items-center rounded-[7px] px-[10px] text-[11px] transition ${
+              activePage === key
+                ? "bg-gradient-to-r from-[#16853B] to-[#126F32] font-[600] text-white shadow-[0_6px_16px_rgba(22,133,59,.16)]"
+                : "text-[#b8c9da] hover:bg-white/[.05] hover:text-white"
+            }`}
+          >
+            {itemLabel}
+          </Link>
+        ))}
+      </div>
+    </details>
   );
 }
 
