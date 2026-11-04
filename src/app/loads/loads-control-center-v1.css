@@ -739,6 +739,25 @@
 .mv-loads-control-center .mv-load-stop-fields .mv-load-stop-location{
   grid-column:1 / -1;
 }
+.mv-loads-control-center .mv-load-stop-location-pair{
+  display:grid;
+  grid-template-columns:minmax(0,1.6fr) minmax(150px,.8fr);
+  gap:9px 12px;
+  align-items:start;
+}
+.mv-loads-control-center .mv-load-stop-location-pair > .mv-load-stop-location{
+  grid-column:auto;
+  min-width:0;
+}
+.mv-loads-control-center .mv-load-stop-location-pair > .fp-add-load-field{
+  align-content:start;
+  justify-items:stretch;
+  text-align:left;
+}
+.mv-loads-control-center .mv-load-stop-location-pair > .fp-add-load-field > span{
+  justify-self:start;
+  text-align:left;
+}
 .mv-loads-control-center .mv-load-stop-location .mv-load-stop-city-input{
   text-align:left;
 }
@@ -776,7 +795,23 @@
 @media(max-width:640px){
   .mv-loads-control-center .mv-load-stop-fields{grid-template-columns:1fr;}
   .mv-loads-control-center .mv-load-stop-fields .mv-load-stop-location{grid-column:auto;}
+  .mv-loads-control-center .mv-load-stop-location-pair{grid-template-columns:1fr;}
 }
+.mv-loads-control-center .mv-load-route-mileage{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px 12px;
+  grid-column:1 / -1;
+  margin:2px 0 4px;
+}
+.mv-loads-control-center .mv-load-route-mileage span,
+.mv-loads-control-center .mv-load-route-mileage small{
+  color:#64748B;
+  font-size:10px;
+  line-height:1.5;
+}
+.mv-loads-control-center .mv-load-route-mileage small{flex-basis:100%;}
 
 .mv-loads-control-center .mv-load-empty-card p{
   max-width:330px!important;

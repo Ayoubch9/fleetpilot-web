@@ -1,4 +1,5 @@
 import { expenseCategoryLabel } from "@/lib/expense-taxonomy";
+import { latestFixedExpenseRateForWeek } from "@/lib/fixed-expense-rate";
 export type LedgerLoad = {
   id?: string | null;
   rate?: number | string | null;
@@ -29,10 +30,21 @@ export type LedgerReimbursement = {
 };
 
 export type LedgerFixedExpense = {
+  id?: string | null;
   amount?: number | string | null;
   name?: string | null;
   is_active?: boolean | null;
   active?: boolean | null;
+  truck_id?: string | null;
+};
+
+export type LedgerFixedExpenseRate = {
+  id?: string | null;
+  weekly_fixed_expense_id?: string | null;
+  amount?: number | string | null;
+  is_active?: boolean | null;
+  effective_week_start?: string | null;
+  created_at?: string | null;
 };
 
 export type LedgerOdometer = {
@@ -61,6 +73,8 @@ export type WeekLedger = {
   expenses: LedgerExpense[];
   reimbursements: LedgerReimbursement[];
   fixedExpenses: LedgerFixedExpense[];
+  fixedExpenseRates?: LedgerFixedExpenseRate[];
+  weekStart?: string | null;
   odometers: LedgerOdometer[];
   settings?: LedgerSettings;
   maintenance?: LedgerMaintenance[];
@@ -82,6 +96,7 @@ export type ActivityEvent = {
 
 export const EXPENSE_LEGEND_ORDER = [
   "Fuel",
+  "DEF",
   "Maintenance",
   "Tolls",
   "Insurance",
@@ -102,6 +117,39 @@ export function isActiveFixedExpense(item: LedgerFixedExpense): boolean {
   if (typeof item.is_active === "boolean") return item.is_active;
   if (typeof item.active === "boolean") return item.active;
   return true;
+}
+
+export function fixedExpensesForWeek(
+  expenses: LedgerFixedExpense[],
+  rates: LedgerFixedExpenseRate[] = [],
+  weekStart?: string | null
+): LedgerFixedExpense[] {
+  if (!weekStart || rates.length === 0) return expenses;
+  const start = weekStart.slice(0, 10);
+
+  return expenses.map((expense) => {
+    if (!expense.id) return expense;
+    const rate = latestFixedExpenseRateForWeek(
+      rates.filter((candidate) => candidate.weekly_fixed_expense_id === expense.id),
+      start
+    );
+
+    return rate
+      ? {
+          ...expense,
+          amount: rate.amount,
+          is_active:
+            typeof rate.is_active === "boolean"
+              ? rate.is_active
+              : expense.is_active,
+        }
+      : {
+          ...expense,
+          // A dated expense has not started before its first effective week.
+          // Do not charge its legacy/base amount retroactively.
+          is_active: false,
+        };
+  });
 }
 
 export function fixedExpenseCategory(name?: string | null): typeof EXPENSE_LEGEND_ORDER[number] {
@@ -154,7 +202,12 @@ export function calculateWeekFinance(ledger: WeekLedger) {
     0
   );
   const netVariableExpenses = variableExpenses - reimbursementTotal;
-  const fixedTotal = ledger.fixedExpenses
+  const fixedForWeek = fixedExpensesForWeek(
+    ledger.fixedExpenses,
+    ledger.fixedExpenseRates,
+    ledger.weekStart
+  );
+  const fixedTotal = fixedForWeek
     .filter(isActiveFixedExpense)
     .reduce((sum, row) => sum + numberValue(row.amount), 0);
 
@@ -199,6 +252,12 @@ export function calculateWeekFinance(ledger: WeekLedger) {
   const fuelCost = ledger.expenses
     .filter((row) => variableExpenseCategory(row.category) === "Fuel")
     .reduce((sum, row) => sum + numberValue(row.amount), 0);
+  const defCost = ledger.expenses
+    .filter((row) => variableExpenseCategory(row.category) === "DEF")
+    .reduce((sum, row) => sum + numberValue(row.amount), 0);
+  const otherExpenseCost = ledger.expenses
+    .filter((row) => variableExpenseCategory(row.category) === "Other")
+    .reduce((sum, row) => sum + numberValue(row.amount), 0);
 
   return {
     grossRevenue,
@@ -224,6 +283,8 @@ export function calculateWeekFinance(ledger: WeekLedger) {
     deadheadPercent:
       totalMiles > 0 ? (deadheadMiles / totalMiles) * 100 : 0,
     fuelCost,
+    defCost,
+    otherExpenseCost,
   };
 }
 
@@ -270,7 +331,12 @@ export function buildExpenseBreakdown(ledger: WeekLedger) {
     );
   }
 
-  for (const row of ledger.fixedExpenses.filter(isActiveFixedExpense)) {
+  const fixedForWeek = fixedExpensesForWeek(
+    ledger.fixedExpenses,
+    ledger.fixedExpenseRates,
+    ledger.weekStart
+  );
+  for (const row of fixedForWeek.filter(isActiveFixedExpense)) {
     const category = fixedExpenseCategory(row.name);
     totals.set(
       category,

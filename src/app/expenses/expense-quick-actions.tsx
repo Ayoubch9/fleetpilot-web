@@ -327,6 +327,7 @@ function exportCsv() {
                   >
                     <option value="all">All Categories</option>
                     <option value="Fuel">Fuel</option>
+                    <option value="DEF">DEF</option>
                     <option value="Maintenance">Maintenance</option>
                     <option value="Tolls">Tolls</option>
                     <option value="Parking">Parking</option>

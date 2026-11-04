@@ -31,6 +31,15 @@ vm.runInNewContext(js, {
   exports: moduleBox.exports,
   require(id) {
     if (id === "@/lib/expense-taxonomy") return expenseTaxonomy;
+    if (id === "@/lib/fixed-expense-rate") {
+      const helperSource = fs.readFileSync("src/lib/fixed-expense-rate.ts", "utf8");
+      const helperJs = ts.transpileModule(helperSource, {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+      }).outputText;
+      const helperBox = { exports: {} };
+      vm.runInNewContext(helperJs, { module: helperBox, exports: helperBox.exports });
+      return helperBox.exports;
+    }
     return require(id);
   },
   console,
@@ -68,6 +77,104 @@ assert.strictEqual(
   domain.calculateWeekFinance(emptyLedger).profitMargin,
   null,
   "profit margin must be n/a/null when gross revenue is zero"
+);
+
+const effectiveFixedExpense = {
+  fixedExpenses: [{ id: "lease-1", name: "Truck Lease", amount: 525, is_active: true }],
+  fixedExpenseRates: [
+    {
+      weekly_fixed_expense_id: "lease-1",
+      amount: 525,
+      is_active: true,
+      effective_week_start: "2026-10-26",
+    },
+    {
+      weekly_fixed_expense_id: "lease-1",
+      amount: 600,
+      is_active: true,
+      effective_week_start: "2026-11-02",
+    },
+  ],
+  expenses: [],
+  loads: [],
+  reimbursements: [],
+  odometers: [],
+};
+assert.strictEqual(
+  domain.calculateWeekFinance({ ...effectiveFixedExpense, weekStart: "2026-10-26" }).fixedTotal,
+  525,
+  "a new lease rate must not change the prior week"
+);
+assert.strictEqual(
+  domain.calculateWeekFinance({ ...effectiveFixedExpense, weekStart: "2026-11-02" }).fixedTotal,
+  600,
+  "the new lease rate must start on its effective Monday"
+);
+assert.strictEqual(
+  domain.calculateWeekFinance({ ...effectiveFixedExpense, weekStart: "2026-11-09" }).fixedTotal,
+  600,
+  "a rate remains active for later weeks until another rate is recorded"
+);
+const futureFixedExpense = {
+  fixedExpenses: [{ id: "new-lease", name: "New Lease", amount: 700, is_active: true }],
+  fixedExpenseRates: [{
+    weekly_fixed_expense_id: "new-lease",
+    amount: 700,
+    is_active: true,
+    effective_week_start: "2026-11-09",
+  }],
+  expenses: [], loads: [], reimbursements: [], odometers: [],
+};
+assert.strictEqual(
+  domain.calculateWeekFinance({ ...futureFixedExpense, weekStart: "2026-11-02" }).fixedTotal,
+  0,
+  "a future-dated fixed expense must not be charged before its first effective week"
+);
+
+const sameWeekFixedExpense = {
+  fixedExpenses: [{ id: "lease-correction", name: "Truck Lease", amount: 500, is_active: true }],
+  fixedExpenseRates: [
+    {
+      id: "before-correction",
+      weekly_fixed_expense_id: "lease-correction",
+      amount: 400,
+      is_active: true,
+      effective_week_start: "2026-10-26",
+      created_at: "2026-10-20T12:00:00.000Z",
+    },
+    {
+      id: "current-original",
+      weekly_fixed_expense_id: "lease-correction",
+      amount: 500,
+      is_active: true,
+      effective_week_start: "2026-11-02",
+      created_at: "2026-10-29T12:00:00.000Z",
+    },
+    {
+      id: "current-correction",
+      weekly_fixed_expense_id: "lease-correction",
+      amount: 500,
+      is_active: false,
+      effective_week_start: "2026-11-02",
+      created_at: "2026-11-03T12:00:00.000Z",
+    },
+  ],
+  expenses: [], loads: [], reimbursements: [], odometers: [],
+};
+assert.strictEqual(
+  domain.calculateWeekFinance({ ...sameWeekFixedExpense, weekStart: "2026-10-26" }).fixedTotal,
+  400,
+  "a same-week current correction must not alter a completed week"
+);
+assert.strictEqual(
+  domain.calculateWeekFinance({ ...sameWeekFixedExpense, weekStart: "2026-11-02" }).fixedTotal,
+  0,
+  "the newest same-week inactive rate must replace the older current-week rate"
+);
+assert.strictEqual(
+  domain.calculateWeekFinance({ ...sameWeekFixedExpense, weekStart: "2026-11-09" }).fixedTotal,
+  0,
+  "a same-week correction remains in effect for later weeks"
 );
 
 

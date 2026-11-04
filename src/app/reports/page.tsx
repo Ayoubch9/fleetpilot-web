@@ -3,6 +3,7 @@ import AppShell from "@/components/app-shell";
 import { formatMoney, formatPercent } from "@/lib/format";
 import { getMileVoxaAccount } from "@/lib/fleetpilot-account";
 import { effectiveLoadStatus, isCompletedLoadStatus } from "@/lib/load-domain";
+import { fixedExpensesForWeek, isActiveFixedExpense } from "@/lib/week-finance";
 import { chartCategoryColor } from "@/lib/chart-palette";
 import {
   dbDate,
@@ -10,6 +11,13 @@ import {
   plusDays,
 } from "@/lib/fleetpilot-week";
 import { getActiveReportWorkWeeks } from "@/lib/report-week-fixed-expenses";
+import { standardReportRange } from "@/lib/report-period-range";
+import {
+  fixedExpensesForTruckSelection,
+  normalizeReportTruckSelection,
+  reportIncludesTruck,
+  reportTruckSelectionLabel,
+} from "@/lib/report-truck-selection";
 import ReportActions from "./report-actions";
 import ReportPeriodControls from "./report-period-controls";
 
@@ -18,7 +26,7 @@ type Params = {
   date?: string;
   from?: string;
   to?: string;
-  truck?: string;
+  truck?: string | string[];
 };
 
 type Load = {
@@ -53,10 +61,12 @@ type Reimbursement = {
 };
 
 type FixedExpense = {
+  id: string;
   amount: number | string | null;
   name?: string | null;
   is_active?: boolean | null;
   active?: boolean | null;
+  truck_id?: string | null;
 };
 
 type Odometer = {
@@ -107,7 +117,7 @@ export default async function ReportsPage({
   const range =
     period === "custom"
       ? customRange(params.from, params.to)
-      : standardRange(period, anchor);
+      : standardReportRange(period, anchor);
 
   const { supabase, fullName, companyName, role } =
     await getMileVoxaAccount();
@@ -117,6 +127,7 @@ export default async function ReportsPage({
     { data: expenseData },
     { data: reimbursementData },
     { data: fixedData },
+    { data: fixedRateData },
     { data: odometerData },
     { data: settingsData },
     { data: truckData },
@@ -132,6 +143,7 @@ export default async function ReportsPage({
       .from("reimbursements")
       .select("id, truck_id, amount, reimbursement_date"),
     supabase.from("weekly_fixed_expenses").select("*"),
+    supabase.from("weekly_fixed_expense_rates").select("*"),
     supabase
       .from("weekly_odometer_records")
       .select("truck_id, week_start, start_odometer, end_odometer, rate_per_mile"),
@@ -144,8 +156,12 @@ export default async function ReportsPage({
 
   const now = new Date();
   const trucks = (truckData ?? []) as Truck[];
-  const selectedTruck =
-    params.truck && params.truck !== "all" ? params.truck : null;
+  const selectedTruckIds = normalizeReportTruckSelection(
+    params.truck,
+    trucks.map((truck) => truck.id)
+  );
+  const isTruckInScope = (truckId: string | null | undefined) =>
+    reportIncludesTruck(truckId, selectedTruckIds);
 
   const allLoads = ((loadData ?? []) as Load[]).map((load) => ({
     ...load,
@@ -154,6 +170,12 @@ export default async function ReportsPage({
   const allExpenses = (expenseData ?? []) as Expense[];
   const allReimbursements = (reimbursementData ?? []) as Reimbursement[];
   const fixed = (fixedData ?? []) as FixedExpense[];
+  const fixedRates = (fixedRateData ?? []) as Array<{
+    weekly_fixed_expense_id: string;
+    amount: number | string;
+    is_active: boolean;
+    effective_week_start: string;
+  }>;
   const odometers = (odometerData ?? []) as Odometer[];
   const settings = ((settingsData ?? []) as Settings[])[0] || {};
   const allMaintenance = (maintenanceData ?? []) as Maintenance[];
@@ -161,38 +183,35 @@ export default async function ReportsPage({
   const loads = allLoads.filter(
     (load) =>
       inRange(load.pickup_date, range.start, range.end) &&
-      (!selectedTruck || load.truck_id === selectedTruck)
+      isTruckInScope(load.truck_id)
   );
   const expenses = allExpenses.filter(
     (expense) =>
       inRange(expense.expense_date, range.start, range.end) &&
-      (!selectedTruck || expense.truck_id === selectedTruck)
+      isTruckInScope(expense.truck_id)
   );
   const reimbursements = allReimbursements.filter(
     (row) =>
       inRange(row.reimbursement_date, range.start, range.end) &&
-      (!selectedTruck || row.truck_id === selectedTruck)
+      isTruckInScope(row.truck_id)
   );
   const maintenance = allMaintenance.filter(
     (row) =>
       inRange(row.service_date, range.start, range.end) &&
-      (!selectedTruck || row.truck_id === selectedTruck)
+      isTruckInScope(row.truck_id)
   );
 
-  const activeFixed = fixed.filter((row) =>
-    typeof row.is_active === "boolean"
-      ? row.is_active
-      : typeof row.active === "boolean"
-        ? row.active
-        : true
-  );
-
-  const weeklyFixed = activeFixed.reduce((sum, row) => sum + n(row.amount), 0);
+  const fixedForWeek = (weekStart: string) =>
+    fixedExpensesForTruckSelection(
+      fixedExpensesForWeek(fixed, fixedRates, weekStart).filter(isActiveFixedExpense),
+      selectedTruckIds
+    )
+      .reduce((sum, row) => sum + n(row.amount), 0);
   const reportWeekKeys = reportWeeks(range.start, range.end);
   const activeWorkWeekKeys = getActiveReportWorkWeeks(
     reportWeekKeys,
     allLoads.map((load) => {
-      if (selectedTruck && load.truck_id !== selectedTruck) return null;
+      if (!isTruckInScope(load.truck_id)) return null;
       if (load.status === "CANCELLED" || load.status === "EXPIRED") return null;
       if (!load.pickup_date) return null;
 
@@ -203,7 +222,11 @@ export default async function ReportsPage({
   const weeksInPeriod = reportWeekKeys.length;
   const activeWorkWeeks = activeWorkWeekKeys.size;
   const activeWeeksNote = `${activeWorkWeeks} of ${weeksInPeriod} report ${weeksInPeriod === 1 ? "week had" : "weeks had"} loads`;
-  const fixedTotal = selectedTruck ? 0 : weeklyFixed * activeWorkWeeks;
+  const fixedTotal = [...activeWorkWeekKeys].reduce(
+    (sum, weekStart) => sum + fixedForWeek(weekStart),
+    0
+  );
+  const unassignedFixedExpenseCount = fixed.filter((row) => !row.truck_id).length;
 
   const grossRevenue = loads.reduce((sum, load) => sum + n(load.rate), 0);
   const loadedMiles = loads.reduce((sum, load) => sum + n(load.loaded_miles), 0);
@@ -226,15 +249,13 @@ export default async function ReportsPage({
       ? true
       : Boolean(settings.is_mileage_fee_active);
 
-  const revenueFee = selectedTruck
-    ? 0
-    : revenueFeeActive
-      ? grossRevenue * (revenueFeePercent / 100)
-      : 0;
+  const revenueFee = revenueFeeActive
+    ? grossRevenue * (revenueFeePercent / 100)
+    : 0;
 
   const selectedOdometers = odometers.filter((row) => {
     if (!row.week_start) return false;
-    if (selectedTruck && row.truck_id !== selectedTruck) return false;
+    if (!isTruckInScope(row.truck_id)) return false;
     return inRange(row.week_start, monday(range.start), range.end);
   });
 
@@ -264,7 +285,7 @@ export default async function ReportsPage({
       return false;
     }
 
-    if (selectedTruck && load.truck_id !== selectedTruck) {
+    if (!isTruckInScope(load.truck_id)) {
       return false;
     }
 
@@ -298,8 +319,8 @@ export default async function ReportsPage({
     {
       label: "Fixed Expenses",
       amount: fixedTotal,
-      note: selectedTruck
-        ? "Company-level fixed costs excluded from truck-only report"
+      note: selectedTruckIds.length > 0
+        ? "Lease expenses assigned to selected trucks"
         : activeWeeksNote,
       color: chartCategoryColor(categoryMap.size),
     },
@@ -318,7 +339,7 @@ export default async function ReportsPage({
   ].filter((row) => row.amount > 0);
 
   const truckRows = trucks
-    .filter((truck) => !selectedTruck || truck.id === selectedTruck)
+    .filter((truck) => isTruckInScope(truck.id))
     .map((truck) => {
       const truckLoads = loads.filter((load) => load.truck_id === truck.id);
       const truckExpenses = expenses.filter((row) => row.truck_id === truck.id);
@@ -425,12 +446,12 @@ const dailyRows = reportDates.map((date) => {
     weekBookingDate.get(weekKey) === dateKey;
 
   const fixed =
-    !selectedTruck && bookWeeklyCosts && activeWorkWeekKeys.has(weekKey)
-      ? weeklyFixed
+    bookWeeklyCosts && activeWorkWeekKeys.has(weekKey)
+      ? fixedForWeek(weekKey)
       : 0;
 
   const revenueFeeForDay =
-    !selectedTruck && revenueFeeActive
+    revenueFeeActive
       ? revenue * (revenueFeePercent / 100)
       : 0;
 
@@ -553,6 +574,7 @@ const exportRows: string[][] = [
               id: truck.id,
               unit: truck.unit_number,
             }))}
+          selectedTruckIds={selectedTruckIds}
             companyName={companyName}
             periodLabel={reportLabel}
             exportRows={exportRows}
@@ -563,6 +585,7 @@ const exportRows: string[][] = [
           period={period}
           anchor={anchorText}
           periodLabel={reportLabel}
+          selectedTruckIds={selectedTruckIds}
         />
 
         <div className="fp-report-kpis fp-report-kpis-expanded">
@@ -587,8 +610,16 @@ const exportRows: string[][] = [
   />
   <Fact
     label="Trucks in Report"
-    value={selectedTruck ? "1 truck" : `${trucks.length} trucks`}
+    value={reportTruckSelectionLabel(selectedTruckIds, trucks.length)}
   />
+  <Fact label="Selected Trucks" value={
+    selectedTruckIds.length === 0
+      ? "All trucks"
+      : trucks
+          .filter((truck) => selectedTruckIds.includes(truck.id))
+          .map((truck) => `#${truck.unit_number}`)
+          .join(", ")
+  } />
   <Fact label="Loads" value={String(loads.length)} />
   <Fact
     label="Expense Transactions"
@@ -599,6 +630,12 @@ const exportRows: string[][] = [
     value={String(selectedOdometers.length)}
   />
 </div>
+
+{selectedTruckIds.length > 0 && unassignedFixedExpenseCount > 0 && (
+  <div className="fp-report-fixed-assignment-note" role="status">
+    {unassignedFixedExpenseCount} fixed expense{unassignedFixedExpenseCount === 1 ? " is" : "s are"} not assigned to a truck and excluded from this selection. Assign {unassignedFixedExpenseCount === 1 ? "it" : "them"} in Settings → Business Costs &amp; Fees.
+  </div>
+)}
 
 <div className="fp-report-content-stack">
   <section className="fp-panel fp-report-section-panel">
@@ -629,8 +666,8 @@ const exportRows: string[][] = [
         label="Fixed Expenses"
         value={money(fixedTotal)}
         note={
-          selectedTruck
-            ? "Company-level costs excluded from truck-only report"
+          selectedTruckIds.length > 0
+            ? "Only leases assigned to selected trucks are included"
             : activeWeeksNote
         }
       />
@@ -865,28 +902,6 @@ function parseDate(value?: string) {
   const [year, month, day] = value.split("-").map(Number);
   const parsed = new Date(year, month - 1, day);
   return Number.isFinite(parsed.getTime()) ? parsed : null;
-}
-
-function standardRange(
-  period: "week" | "month" | "year",
-  anchor: Date
-) {
-  if (period === "month") {
-    return {
-      start: new Date(anchor.getFullYear(), anchor.getMonth(), 1),
-      end: new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0),
-    };
-  }
-
-  if (period === "year") {
-    return {
-      start: new Date(anchor.getFullYear(), 0, 1),
-      end: new Date(anchor.getFullYear(), 11, 31),
-    };
-  }
-
-  const start = monday(anchor);
-  return { start, end: plusDays(start, 6) };
 }
 
 function customRange(from?: string, to?: string) {

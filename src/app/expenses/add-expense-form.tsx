@@ -11,6 +11,7 @@ type Load = { id: string; load_number: string | null; pickup: string | null; del
 
 const categories = [
   "Fuel",
+  "DEF",
   "Maintenance",
   "Tolls",
   "Parking",
@@ -89,9 +90,9 @@ export default function AddExpenseForm({
       amount,
       vendor: String(form.get("vendor") || "").trim(),
       description: String(form.get("description") || "").trim(),
-      gallons: category === "Fuel" ? Number(form.get("gallons")) || null : null,
+      gallons: category === "Fuel" || category === "DEF" ? Number(form.get("gallons")) || null : null,
       fuel_price_per_gallon:
-        category === "Fuel" ? Number(form.get("fuel_price_per_gallon")) || null : null,
+        category === "Fuel" || category === "DEF" ? Number(form.get("fuel_price_per_gallon")) || null : null,
       receipt_path: receiptPath,
     });
 
@@ -160,7 +161,7 @@ export default function AddExpenseForm({
             </small>
           </div>
 
-          {category === "Fuel" && (
+          {(category === "Fuel" || category === "DEF") && (
             <>
               <Field name="gallons" label="Gallons" type="number" step="0.001" />
               <Field name="fuel_price_per_gallon" label="Price / Gallon" type="number" step="0.001" />

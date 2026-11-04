@@ -123,6 +123,7 @@ export default async function LoadsPage({
     { data: truckData, error: truckError },
     { data: expenseData, error: expenseError },
     { data: fixedExpenseData, error: fixedExpenseError },
+    { data: fixedExpenseRateData, error: fixedExpenseRateError },
     { data: feeSettingsData, error: feeSettingsError },
     { data: odometerData, error: odometerError },
   ] = await Promise.all([
@@ -140,6 +141,7 @@ export default async function LoadsPage({
       .from("expenses")
       .select("load_id, amount, category, expense_date"),
     supabase.from("weekly_fixed_expenses").select("*"),
+    supabase.from("weekly_fixed_expense_rates").select("*"),
     supabase.from("company_fee_settings").select("*").limit(1).maybeSingle(),
     supabase
       .from("weekly_odometer_records")
@@ -176,10 +178,11 @@ export default async function LoadsPage({
     loads: allLoads,
     expenses,
     fixedExpenses,
+    fixedExpenseRates: fixedExpenseRateData ?? [],
     feeSettings,
     odometers,
     expenseSourceAvailable: !expenseError,
-    fixedExpenseSourceAvailable: !fixedExpenseError,
+    fixedExpenseSourceAvailable: !fixedExpenseError && !fixedExpenseRateError,
     feeSettingsSourceAvailable: !feeSettingsError,
     odometerSourceAvailable: !odometerError,
   });

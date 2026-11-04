@@ -42,7 +42,7 @@ export default function LoadStopsEditor({
       <div className="mv-load-stop-heading">
         <div>
           <span>ROUTE</span>
-          <strong>{stops.length} stops</strong>
+          <strong>Pickup to delivery · {stops.length} stops</strong>
         </div>
         <button type="button" onClick={addStop} disabled={stops.length >= 20}>
           + Add stop
@@ -56,7 +56,7 @@ export default function LoadStopsEditor({
           <article className="mv-load-stop-card" key={stop.id}>
             <div className="mv-load-stop-card-heading">
               <span className="mv-load-stop-number">{index + 1}</span>
-              <strong>{isFirst ? "Pickup" : isLast ? "Final delivery" : "Stop"}</strong>
+              <strong>{isFirst ? "Pickup · A" : isLast ? "Delivery · B" : "Additional stop"}</strong>
               <div className="mv-load-stop-actions">
                 {!isFirst && !isLast && (
                   <>
@@ -92,15 +92,34 @@ export default function LoadStopsEditor({
                   placeholder="Company or facility name"
                 />
               </label>
-              <UsCityStateAutocomplete
-                name={`route-stop-${stop.id}-location`}
-                label="City/state *"
-                value={stop.location}
-                setValue={(value) => update(index, { location: value })}
-                className="mv-load-stop-location"
-                inputClassName="mv-load-stop-city-input"
-                required
-              />
+              <div className="mv-load-stop-location mv-load-stop-location-entry">
+                <div className="mv-load-stop-location-pair">
+                  <UsCityStateAutocomplete
+                    name={`route-stop-${stop.id}-location`}
+                    label="City/state *"
+                    value={stop.location}
+                    setValue={(value) => update(index, { location: value })}
+                    className="mv-load-stop-location"
+                    inputClassName="mv-load-stop-city-input"
+                    required
+                  />
+                  <label className="fp-add-load-field">
+                    <span>ZIP code</span>
+                    <input
+                      name={`route-stop-${stop.id}-zip`}
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="postal-code"
+                      pattern="[0-9]{5}"
+                      maxLength={5}
+                      placeholder="Optional · 5 digits"
+                      value={stop.zipCode || ""}
+                      onChange={(event) => update(index, { zipCode: event.target.value.replace(/\D/g, "").slice(0, 5) })}
+                      className="fp-add-load-control"
+                    />
+                  </label>
+                </div>
+              </div>
               <label className="fp-add-load-field">
                 <span>Appointment date{isFirst || isLast ? " *" : ""}</span>
                 <input

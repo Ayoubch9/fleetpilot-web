@@ -48,6 +48,8 @@ type Summary = {
   profitMargin: number | null;
   deadheadPercent: number;
   fuelCost: number;
+  defCost: number;
+  otherExpenseCost: number;
 };
 
 export default function SettlementQuickActions({
@@ -193,6 +195,8 @@ export default function SettlementQuickActions({
         `Profit Margin: ${summary.profitMargin == null ? "n/a" : formatPercent(summary.profitMargin)}`,
         `Deadhead: ${formatPercent(summary.deadheadPercent)}`,
         `Fuel Cost: ${usd(summary.fuelCost)}`,
+        `DEF Expenses (included in Variable Expenses): ${usd(summary.defCost)}`,
+        `Other Expenses (included in Variable Expenses): ${usd(summary.otherExpenseCost)}`,
         "",
         `LOADS (${loads.length})`,
       ];
@@ -309,6 +313,8 @@ export default function SettlementQuickActions({
               <div className="fp-settle-summary-grid">
                 <SummaryLine label="Total Miles" value={`${integer(summary.totalMiles)} mi`} />
                 <SummaryLine label="Fuel Cost" value={usd(summary.fuelCost)} />
+                <SummaryLine label="DEF Expenses (included above)" value={usd(summary.defCost)} />
+                <SummaryLine label="Other Expenses (included above)" value={usd(summary.otherExpenseCost)} />
                 <SummaryLine label="Variable Expenses" value={usd(summary.variableExpenses)} />
                 <SummaryLine label="Reimbursements" value={usd(summary.reimbursements)} positive />
                 <SummaryLine label="Fixed Expenses" value={usd(summary.fixedExpenses)} />

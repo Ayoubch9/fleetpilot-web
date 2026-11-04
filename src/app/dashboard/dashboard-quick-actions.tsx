@@ -25,6 +25,7 @@ type LoadOption = {
 
 const expenseCategories = [
   "Fuel",
+  "DEF",
   "Maintenance",
   "Tolls",
   "Parking",
@@ -188,8 +189,9 @@ export default function DashboardQuickActions({
           amount,
           vendor: value(form, "vendor"),
           description: "",
-          gallons: null,
-          fuel_price_per_gallon: null,
+          gallons: category === "DEF" ? number(form, "gallons") || null : null,
+          fuel_price_per_gallon:
+            category === "DEF" ? number(form, "fuel_price_per_gallon") || null : null,
           receipt_path: null,
         });
 
@@ -425,6 +427,12 @@ export default function DashboardQuickActions({
                     <Field name="amount" label="Amount" type="number" step="0.01" required />
                     <Field name="vendor" label="Vendor" />
                     <TruckField trucks={trucks} includeNone />
+                    {expenseCategory === "DEF" && (
+                      <>
+                        <Field name="gallons" label="Gallons" type="number" step="0.001" />
+                        <Field name="fuel_price_per_gallon" label="Price / Gallon" type="number" step="0.001" />
+                      </>
+                    )}
                     <LoadField
                       loads={loads}
                       required={expenseRequiresLoad(expenseCategory)}

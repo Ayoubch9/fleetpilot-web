@@ -1,4 +1,4 @@
-import { calculateWeekFinance } from "@/lib/week-finance";
+import { calculateWeekFinance, fixedExpensesForWeek, isActiveFixedExpense } from "@/lib/week-finance";
 import "./settlement-control-center.css";
 import { CHART_PALETTE } from "@/lib/chart-palette";
 import KpiTile from "@/components/kpi-tile";
@@ -70,6 +70,7 @@ type Reimbursement = {
 };
 
 type FixedExpense = {
+  id: string;
   amount: number | string | null;
   is_active?: boolean | null;
   active?: boolean | null;
@@ -150,6 +151,7 @@ export default async function SettlementPage({
     expensesResult,
     reimbursementResult,
     fixedResult,
+    fixedRatesResult,
     odometerResult,
     settingsResult,
     weeklyDepositResult,
@@ -178,6 +180,7 @@ export default async function SettlementPage({
       .gte("reimbursement_date", startText)
       .lte("reimbursement_date", sundayText),
     supabase.from("weekly_fixed_expenses").select("*"),
+    supabase.from("weekly_fixed_expense_rates").select("*"),
     supabase
       .from("weekly_odometer_records")
       .select("start_odometer, end_odometer")
@@ -200,16 +203,11 @@ export default async function SettlementPage({
   const reimbursements =
     (reimbursementResult.data ?? []) as Reimbursement[];
   const fixed = (fixedResult.data ?? []) as FixedExpense[];
-  const activeFixed = fixed.filter((row) =>
-    typeof row.is_active === "boolean"
-      ? row.is_active
-      : typeof row.active === "boolean"
-        ? row.active
-        : true
-  );
+  const fixedRates = fixedRatesResult.data ?? [];
+  const activeFixed = fixedExpensesForWeek(fixed, fixedRates, startText).filter(isActiveFixedExpense);
   const fixedCostRows: CostRow[] = activeFixed.map((row, index) => ({
     id: `fixed-${index}-${row.name || "expense"}`,
-    amount: row.amount,
+    amount: row.amount ?? 0,
     category: "Fixed Expense",
     expense_date: startText,
     vendor: null,
@@ -252,6 +250,8 @@ export default async function SettlementPage({
     expenses,
     reimbursements,
     fixedExpenses: fixed,
+    fixedExpenseRates: fixedRates,
+    weekStart: startText,
     odometers,
     settings,
   });
@@ -276,6 +276,8 @@ export default async function SettlementPage({
     profitPerMile,
     profitMargin,
     deadheadPercent,
+    defCost,
+    otherExpenseCost,
   } = finance;
 
   const cashReceivedAfterHoldback =
@@ -499,6 +501,16 @@ export default async function SettlementPage({
       kind: "negative" as const,
     },
     {
+      label: "DEF Expenses (included above)",
+      value: defCost,
+      kind: "negative" as const,
+    },
+    {
+      label: "Other Expenses (included above)",
+      value: otherExpenseCost,
+      kind: "negative" as const,
+    },
+    {
       label: "Reimbursements",
       value: reimbursementTotal,
       kind: "positive" as const,
@@ -672,6 +684,16 @@ export default async function SettlementPage({
                                     note={`${formatPercent(variableExpenses > 0 ? (fuelCost / variableExpenses) * 100 : 0)} of variable costs`}
                 />
                 <KpiTile
+                  label="DEF Expenses"
+                  value={money(defCost)}
+                  note="Included in variable expenses"
+                />
+                <KpiTile
+                  label="Other Expenses"
+                  value={money(otherExpenseCost)}
+                  note="Category: Other · included in variable expenses"
+                />
+                <KpiTile
                   label="Reimbursements"
                                     value={money(reimbursementTotal)}
                                     note={`${reimbursements.length} recovered transactions`}
@@ -743,6 +765,8 @@ export default async function SettlementPage({
                   profitMargin,
                   deadheadPercent,
                   fuelCost,
+                  defCost,
+                  otherExpenseCost,
                 }}
                 loads={loads.map((load, index) => ({
                   loadNumber:

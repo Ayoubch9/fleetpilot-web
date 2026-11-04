@@ -3,6 +3,7 @@ import { calculateWeekFinance } from "@/lib/week-finance";
 import type {
   LedgerExpense,
   LedgerFixedExpense,
+  LedgerFixedExpenseRate,
   LedgerLoad,
   LedgerMaintenance,
   LedgerOdometer,
@@ -25,6 +26,7 @@ export async function fetchWeekLedger(
     expensesResult,
     reimbursementResult,
     fixedResult,
+    fixedRatesResult,
     odometerResult,
     settingsResult,
     maintenanceResult,
@@ -51,6 +53,7 @@ export async function fetchWeekLedger(
       .gte("reimbursement_date", startText)
       .lte("reimbursement_date", sundayText),
     supabase.from("weekly_fixed_expenses").select("*"),
+    supabase.from("weekly_fixed_expense_rates").select("*"),
     supabase
       .from("weekly_odometer_records")
       .select("start_odometer, end_odometer")
@@ -75,6 +78,8 @@ export async function fetchWeekLedger(
       reimbursements:
         (reimbursementResult.data ?? []) as LedgerReimbursement[],
       fixedExpenses: (fixedResult.data ?? []) as LedgerFixedExpense[],
+      fixedExpenseRates: (fixedRatesResult.data ?? []) as LedgerFixedExpenseRate[],
+      weekStart: startText,
       odometers: (odometerResult.data ?? []) as LedgerOdometer[],
       settings: ((settingsResult.data ?? []) as LedgerSettings[])[0],
       maintenance:
@@ -85,6 +90,7 @@ export async function fetchWeekLedger(
       expensesResult.error,
       reimbursementResult.error,
       fixedResult.error,
+      fixedRatesResult.error,
       odometerResult.error,
       settingsResult.error,
       maintenanceResult.error,
@@ -145,6 +151,7 @@ export async function fetchDashboardTrendHistory(
     expensesResult,
     reimbursementResult,
     fixedResult,
+    fixedRatesResult,
     odometerResult,
     settingsResult,
   ] = await Promise.all([
@@ -170,6 +177,7 @@ export async function fetchDashboardTrendHistory(
       .gte("reimbursement_date", firstText)
       .lte("reimbursement_date", endText),
     supabase.from("weekly_fixed_expenses").select("*"),
+    supabase.from("weekly_fixed_expense_rates").select("*"),
     supabase
       .from("weekly_odometer_records")
       .select("week_start, start_odometer, end_odometer")
@@ -184,6 +192,8 @@ export async function fetchDashboardTrendHistory(
     (reimbursementResult.data ?? []) as LedgerReimbursement[];
   const fixedExpenses =
     (fixedResult.data ?? []) as LedgerFixedExpense[];
+  const fixedExpenseRates =
+    (fixedRatesResult.data ?? []) as LedgerFixedExpenseRate[];
   const allOdometers = (odometerResult.data ?? []) as Array<
     LedgerOdometer & { week_start?: string | null }
   >;
@@ -207,6 +217,8 @@ export async function fetchDashboardTrendHistory(
         return date >= startText && date <= sundayText;
       }),
       fixedExpenses,
+      fixedExpenseRates,
+      weekStart: startText,
       odometers: allOdometers.filter(
         (row) => row.week_start?.slice(0, 10) === startText
       ),
@@ -230,6 +242,7 @@ export async function fetchDashboardTrendHistory(
       expensesResult.error,
       reimbursementResult.error,
       fixedResult.error,
+      fixedRatesResult.error,
       odometerResult.error,
       settingsResult.error,
     ].filter(Boolean),

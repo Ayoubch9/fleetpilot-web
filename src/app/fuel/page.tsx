@@ -4,6 +4,8 @@ import { cookies } from "next/headers";
 import AppShell from "@/components/app-shell";
 import { EmptyState } from "@/components/fleet-ui";
 import { getMileVoxaAccount } from "@/lib/fleetpilot-account";
+import { expenseUnitPrice, summarizeFuelAndDefExpenses } from "@/lib/expense-fuel-summary";
+import { calculateFuelCostIndicators } from "@/lib/fuel-analytics-metrics";
 import FuelControls, { type FuelView } from "./fuel-controls";
 import {
   dbDate,
@@ -40,6 +42,7 @@ type Truck = {
 
 type Expense = {
   id: string;
+  category: string | null;
   truck_id: string | null;
   expense_date: string | null;
   amount: number | string | null;
@@ -105,6 +108,7 @@ export default async function FuelPage({
   const [
     { data: truckData, error: truckError },
     fuelResult,
+    defResult,
     loadResult,
   ] = await Promise.all([
     supabase
@@ -114,9 +118,18 @@ export default async function FuelPage({
     supabase
       .from("expenses")
       .select(
-        "id, truck_id, expense_date, amount, vendor, gallons, fuel_price_per_gallon, description"
+        "id, category, truck_id, expense_date, amount, vendor, gallons, fuel_price_per_gallon, description"
       )
       .eq("category", "Fuel")
+      .gte("expense_date", dateFrom)
+      .lte("expense_date", dateTo)
+      .order("expense_date", { ascending: false }),
+    supabase
+      .from("expenses")
+      .select(
+        "id, category, truck_id, expense_date, amount, vendor, gallons, fuel_price_per_gallon, description"
+      )
+      .eq("category", "DEF")
       .gte("expense_date", dateFrom)
       .lte("expense_date", dateTo)
       .order("expense_date", { ascending: false }),
@@ -135,6 +148,7 @@ export default async function FuelPage({
   );
   const truckMap = new Map(trucks.map((truck) => [truck.id, truck]));
   const allFuel = (fuelResult.data ?? []) as Expense[];
+  const allDef = (defResult.data ?? []) as Expense[];
   const allLoads = (loadResult.data ?? []) as Load[];
 
   let fuelExpenses = allFuel.filter((expense) => {
@@ -185,6 +199,34 @@ export default async function FuelPage({
     return dateValue(b.expense_date) - dateValue(a.expense_date);
   });
 
+  let defExpenses = allDef.filter((expense) => {
+    if (selectedTruckId !== "all" && expense.truck_id !== selectedTruckId) {
+      return false;
+    }
+    if (!q) return true;
+
+    const truck = expense.truck_id ? truckMap.get(expense.truck_id) : null;
+    return [
+      expense.vendor,
+      expense.description,
+      expense.expense_date,
+      truck?.unit_number,
+      truck?.make,
+      truck?.model,
+    ].some((value) => (value || "").toLowerCase().includes(q));
+  });
+
+  defExpenses = [...defExpenses].sort((a, b) => {
+    if (sort === "oldest") return dateValue(a.expense_date) - dateValue(b.expense_date);
+    if (sort === "cost-desc") return num(b.amount) - num(a.amount);
+    if (sort === "cost-asc") return num(a.amount) - num(b.amount);
+    if (sort === "gallons-desc") return num(b.gallons) - num(a.gallons);
+    if (sort === "price-desc") return effectivePrice(b) - effectivePrice(a);
+    return dateValue(b.expense_date) - dateValue(a.expense_date);
+  });
+
+  const defSummary = summarizeFuelAndDefExpenses(defExpenses);
+
   const loads = allLoads.filter((load) =>
     selectedTruckId === "all"
       ? true
@@ -204,11 +246,19 @@ export default async function FuelPage({
       sum + num(row.loaded_miles) + num(row.deadhead_miles),
     0
   );
+  const grossRevenue = loads.reduce((sum, row) => sum + num(row.rate), 0);
 
   const averagePrice =
     totalGallons > 0 ? totalFuelSpend / totalGallons : 0;
   const estimatedMpg =
     totalGallons > 0 ? loadMiles / totalGallons : 0;
+  const fuelIndicators = calculateFuelCostIndicators({
+    fuelSpend: totalFuelSpend,
+    loadMiles,
+    loadCount: loads.length,
+    transactionCount: fuelExpenses.length,
+    grossRevenue,
+  });
 
   const byTruck = groupFuel(
     fuelExpenses,
@@ -289,6 +339,7 @@ export default async function FuelPage({
   const dataError =
     truckError?.message ??
     fuelResult.error?.message ??
+    defResult.error?.message ??
     loadResult.error?.message ??
     null;
 
@@ -360,6 +411,26 @@ export default async function FuelPage({
                 label="Avg. MPG"
                                 value={estimatedMpg.toFixed(2)}
                                 note="Based on filtered load miles"
+              />
+              <KpiTile
+                label="Fuel Cost / Mile"
+                value={fuelIndicators.fuelCostPerMile == null ? "n/a" : money(fuelIndicators.fuelCostPerMile)}
+                note="Diesel spend ÷ filtered load miles"
+              />
+              <KpiTile
+                label="Fuel Spend / Load"
+                value={fuelIndicators.fuelSpendPerLoad == null ? "n/a" : money(fuelIndicators.fuelSpendPerLoad)}
+                note={`${loads.length} filtered loads`}
+              />
+              <KpiTile
+                label="Average Purchase"
+                value={fuelIndicators.averagePurchaseAmount == null ? "n/a" : money(fuelIndicators.averagePurchaseAmount)}
+                note={`${fuelExpenses.length} filtered transactions`}
+              />
+              <KpiTile
+                label="Fuel / Revenue"
+                value={fuelIndicators.fuelSpendShareOfRevenue == null ? "n/a" : formatPercent(fuelIndicators.fuelSpendShareOfRevenue)}
+                note="Diesel spend ÷ filtered gross revenue"
               />
             </div>
 
@@ -615,6 +686,50 @@ export default async function FuelPage({
                 </div>
               </aside>
             </div>
+
+            <section className="fp-fuel-def-report mt-4">
+              <div className="fp-fuel-def-report-heading">
+                <div>
+                  <span>SEPARATE FROM DIESEL FUEL</span>
+                  <h2>DEF Report</h2>
+                  <p>DEF purchases are reported separately and do not affect diesel price or MPG.</p>
+                </div>
+                <small>{shortDate(dateFrom)} – {shortDate(dateTo)}</small>
+              </div>
+              <div className="fp-fuel-def-report-metrics">
+                <div><span>DEF Cost</span><strong>{money(defSummary.defSpend)}</strong></div>
+                <div><span>Gallons Consumed</span><strong>{defSummary.defGallons.toFixed(1)} gal</strong></div>
+                <div><span>Average Price/Gallon</span><strong>{money(defSummary.defAveragePrice)}</strong></div>
+                <div><span>Transactions</span><strong>{defExpenses.length}</strong></div>
+              </div>
+              <div className="fp-fuel-table-wrap">
+                <table className="fp-fuel-table">
+                  <thead>
+                    <tr><th>Date</th><th>Truck</th><th>Vendor</th><th>Gallons</th><th>Price/Gal</th><th>Total</th></tr>
+                  </thead>
+                  <tbody>
+                    {defExpenses.map((expense) => {
+                      const truck = expense.truck_id ? truckMap.get(expense.truck_id) : null;
+                      return (
+                        <tr key={expense.id}>
+                          <td>{shortDate(expense.expense_date)}</td>
+                          <td className="font-[700]">{truck ? `#${truck.unit_number}` : "—"}</td>
+                          <td>{expense.vendor || "Unknown Vendor"}</td>
+                          <td>{num(expense.gallons).toFixed(1)}</td>
+                          <td>{money(expenseUnitPrice(expense))}</td>
+                          <td className="fp-fuel-money">{money(num(expense.amount))}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                {defExpenses.length === 0 && <EmptyState text="No DEF purchases match the current filters." />}
+              </div>
+              <div className="fp-fuel-table-footer">
+                <span>Showing {defExpenses.length} DEF transactions</span>
+                <span>{defSummary.defGallons.toFixed(1)} gallons · {money(defSummary.defSpend)} total</span>
+              </div>
+            </section>
           </>
         )}
       </div>

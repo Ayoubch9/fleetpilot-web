@@ -3,6 +3,7 @@ import {
   calculateWeekFinance,
   type LedgerExpense,
   type LedgerFixedExpense,
+  type LedgerFixedExpenseRate,
   type LedgerLoad,
   type LedgerOdometer,
   type LedgerReimbursement,
@@ -46,6 +47,7 @@ export function buildSettlementHistory({
   expenses,
   reimbursements,
   fixedExpenses,
+  fixedExpenseRates = [],
   odometers,
   settings,
   maxWeeks = 52,
@@ -54,6 +56,7 @@ export function buildSettlementHistory({
   expenses: LedgerExpense[];
   reimbursements: LedgerReimbursement[];
   fixedExpenses: LedgerFixedExpense[];
+  fixedExpenseRates?: LedgerFixedExpenseRate[];
   odometers: Array<LedgerOdometer & { week_start?: string | null }>;
   settings?: LedgerSettings;
   maxWeeks?: number;
@@ -90,6 +93,8 @@ export function buildSettlementHistory({
           (row) => weekKey(row.reimbursement_date) === startText
         ),
         fixedExpenses,
+        fixedExpenseRates,
+        weekStart: startText,
         odometers: odometers.filter(
           (row) => weekKey(row.week_start) === startText
         ),

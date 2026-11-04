@@ -51,6 +51,7 @@ export async function GET() {
       { data: reimbursements },
       { data: maintenance },
       { data: fixedExpenses },
+      { data: fixedExpenseRates },
       { data: odometer },
       { data: feeSettings },
       { data: documents },
@@ -64,6 +65,7 @@ export async function GET() {
       supabase.from("reimbursements").select("*").order("reimbursement_date", { ascending: false }),
       supabase.from("maintenance_records").select("*").order("service_date", { ascending: false }),
       supabase.from("weekly_fixed_expenses").select("*"),
+      supabase.from("weekly_fixed_expense_rates").select("*"),
       supabase.from("weekly_odometer_records").select("*").order("week_start", { ascending: false }),
       supabase.from("company_fee_settings").select("*").maybeSingle(),
       supabase
@@ -91,6 +93,7 @@ export async function GET() {
           reimbursements: reimbursements ?? [],
           maintenance: maintenance ?? [],
           weeklyFixedExpenses: fixedExpenses ?? [],
+          weeklyFixedExpenseRates: fixedExpenseRates ?? [],
           weeklyOdometerRecords: odometer ?? [],
           companyFeeSettings: feeSettings ?? null,
           documents: documents ?? [],

@@ -53,7 +53,13 @@ export default async function SettingsPage({
     .eq("user_id", user.id)
     .maybeSingle();
 
-  const [companyFeeResult, fixedExpensesResult] = membership?.company_id
+  const [
+    companyFeeResult,
+    fixedExpensesResult,
+    fixedExpenseRatesResult,
+    fixedExpenseTruckResult,
+    companyTrucksResult,
+  ] = membership?.company_id
     ? await Promise.all([
         supabase
           .from("company_fee_settings")
@@ -67,15 +73,40 @@ export default async function SettingsPage({
           .select("id, company_id, name, amount, is_active")
           .eq("company_id", membership.company_id)
           .order("name"),
+        supabase
+          .from("weekly_fixed_expense_rates")
+          .select("id, company_id, weekly_fixed_expense_id, amount, is_active, effective_week_start, created_at")
+          .eq("company_id", membership.company_id)
+          .order("effective_week_start", { ascending: true })
+          .order("created_at", { ascending: true }),
+        supabase
+          .from("weekly_fixed_expenses")
+          .select("id, truck_id")
+          .eq("company_id", membership.company_id),
+        supabase
+          .from("trucks")
+          .select("id, unit_number")
+          .eq("company_id", membership.company_id)
+          .order("unit_number"),
       ])
     : [
         { data: null, error: null },
+        { data: [], error: null },
+        { data: [], error: null },
+        { data: [], error: null },
         { data: [], error: null },
       ];
 
   const businessCostsReady = !Boolean(
     companyFeeResult.error ||
       fixedExpensesResult.error
+  );
+  const fixedExpenseRatesReady = !Boolean(fixedExpenseRatesResult.error);
+  const fixedExpenseTruckAssignmentReady = !Boolean(
+    fixedExpenseTruckResult.error || companyTrucksResult.error
+  );
+  const fixedTruckByExpenseId = new Map(
+    (fixedExpenseTruckResult.data || []).map((row) => [row.id, row.truck_id])
   );
 
 
@@ -154,8 +185,15 @@ export default async function SettingsPage({
           initialPreferences={preferencesResult.data}
           preferencesReady={preferencesReady}
           initialCompanyFeeSettings={companyFeeResult.data}
-          initialFixedExpenses={fixedExpensesResult.data || []}
+          initialFixedExpenses={(fixedExpensesResult.data || []).map((row) => ({
+            ...row,
+            truck_id: fixedTruckByExpenseId.get(row.id) || null,
+          }))}
+          initialFixedExpenseRates={fixedExpenseRatesResult.data || []}
+          companyTrucks={companyTrucksResult.data || []}
           businessCostsReady={businessCostsReady}
+          fixedExpenseRatesReady={fixedExpenseRatesReady}
+          fixedExpenseTruckAssignmentReady={fixedExpenseTruckAssignmentReady}
           deletionPending={false}
           subscriptionInfo={subscriptionInfo}
           publicBeta={publicBeta}

@@ -82,6 +82,7 @@ export default async function LoadProfitabilityPage({ params }: Props) {
     truckResult,
     weeklyLoadsResult,
     weeklyFixedResult,
+    weeklyFixedRatesResult,
     feeSettingsResult,
     odometerResult,
   ] = await Promise.all([
@@ -104,6 +105,7 @@ export default async function LoadProfitabilityPage({ params }: Props) {
       .gte("pickup_date", weekFrom)
       .lte("pickup_date", weekTo),
     supabase.from("weekly_fixed_expenses").select("*"),
+    supabase.from("weekly_fixed_expense_rates").select("*"),
     supabase.from("company_fee_settings").select("*").limit(1).maybeSingle(),
     supabase
       .from("weekly_odometer_records")
@@ -135,10 +137,11 @@ export default async function LoadProfitabilityPage({ params }: Props) {
     loads: weeklyLoads,
     expenses: weeklyExpenses,
     fixedExpenses: weeklyFixedResult.data ?? [],
+    fixedExpenseRates: weeklyFixedRatesResult.data ?? [],
     feeSettings: feeSettingsResult.data ?? null,
     odometers: odometerResult.data ?? [],
     expenseSourceAvailable: !weeklyExpenseResult.error,
-    fixedExpenseSourceAvailable: !weeklyFixedResult.error,
+    fixedExpenseSourceAvailable: !weeklyFixedResult.error && !weeklyFixedRatesResult.error,
     feeSettingsSourceAvailable: !feeSettingsResult.error,
     odometerSourceAvailable: !odometerResult.error,
   });

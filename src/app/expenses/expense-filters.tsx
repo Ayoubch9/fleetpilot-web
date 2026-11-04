@@ -166,6 +166,7 @@ export default function ExpenseFilters({ trucks }: { trucks: Truck[] }) {
         onChange={(e) => update({category:e.target.value})}>
         <option value="all">Category</option>
         <option value="fuel">Fuel</option><option value="maintenance">Maintenance</option>
+        <option value="def">DEF</option>
         <option value="tolls">Tolls</option><option value="insurance">Insurance</option>
         <option value="other">Other</option>
       </select>

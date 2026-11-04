@@ -3,6 +3,7 @@ import { expenseCategoryLabel } from "@/lib/expense-taxonomy";
 import { buildSettlementHistory } from "@/lib/settlement-history";
 import { buildPilotDataCoverage, buildPilotWeeklySnapshots } from "@/lib/pilot-data";
 import { dbDate, monday, plusDays, weekEnd } from "@/lib/fleetpilot-week";
+import { fixedExpensesForWeek, isActiveFixedExpense } from "@/lib/week-finance";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getMileVoxaAccessEntitlement } from "@/lib/beta-access";
@@ -122,6 +123,7 @@ export async function POST(request: NextRequest) {
       { data: maintenanceData, error: maintenanceError },
       { data: reimbursementData, error: reimbursementError },
       { data: fixedExpenseData, error: fixedExpenseError },
+      { data: fixedExpenseRateData },
       { data: feeSettings, error: feeSettingsError },
       { data: odometerData, error: odometerError },
     ] = await Promise.all([
@@ -155,8 +157,9 @@ export async function POST(request: NextRequest) {
         .order("reimbursement_date", { ascending: false }),
       supabase
         .from("weekly_fixed_expenses")
-        .select("name, amount, is_active")
+        .select("id, name, amount, is_active")
         .limit(100),
+      supabase.from("weekly_fixed_expense_rates").select("*"),
       supabase
         .from("company_fee_settings")
         .select(
@@ -277,8 +280,13 @@ export async function POST(request: NextRequest) {
         };
       });
 
-    const fixedExpenses = (fixedExpenseData ?? [])
-      .filter((row) => row.is_active !== false)
+    const currentWeekStart = dbDate(monday(new Date()));
+    const fixedExpenses = fixedExpensesForWeek(
+      fixedExpenseData ?? [],
+      fixedExpenseRateData ?? [],
+      currentWeekStart
+    )
+      .filter(isActiveFixedExpense)
       .map((row) => `${row.name || "Fixed expense"}: ${money(n(row.amount))}`);
 
     const latestLoads = loads.slice(0, 20).map((load) => ({
@@ -302,6 +310,7 @@ export async function POST(request: NextRequest) {
       expenses,
       reimbursements: reimbursementData ?? [],
       fixedExpenses: fixedExpenseData ?? [],
+      fixedExpenseRates: fixedExpenseRateData ?? [],
       odometers: odometerData ?? [],
       settings: feeSettings ?? undefined,
       maxWeeks: 52,

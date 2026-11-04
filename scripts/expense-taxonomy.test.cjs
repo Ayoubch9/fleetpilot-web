@@ -42,6 +42,8 @@ const taxonomy = transpile("src/lib/expense-taxonomy.ts", {
 });
 
 assert.strictEqual(taxonomy.expenseCategoryKey("Fuel"), "fuel");
+assert.strictEqual(taxonomy.expenseCategoryKey("DEF"), "def");
+assert.strictEqual(taxonomy.expenseCategoryLabel("DEF"), "DEF");
 assert.strictEqual(taxonomy.expenseCategoryKey("Tolls"), "tolls");
 assert.strictEqual(taxonomy.expenseCategoryKey("Bobtail Insurance"), "insurance");
 assert.strictEqual(taxonomy.expenseCategoryKey("Office"), "other");
@@ -49,6 +51,7 @@ assert.strictEqual(taxonomy.expenseCategoryKey("Office"), "other");
 const summary = taxonomy.summarizeExpenseCategories(
   [
     { category: "Tolls", amount: 347.84 },
+    { category: "DEF", amount: 50 },
     { category: "Office", amount: 1158 },
   ],
   (row) => row.category,
@@ -57,6 +60,7 @@ const summary = taxonomy.summarizeExpenseCategories(
 
 const totals = Object.fromEntries(summary.map((row) => [row.label, row.amount]));
 assert.strictEqual(totals.Tolls, 347.84);
+assert.strictEqual(totals.DEF, 50, "DEF remains separately categorized in expense breakdowns");
 assert.strictEqual(totals.Other, 1158);
 assert.strictEqual(
   totals.Other + totals.Tolls,

@@ -12190,7 +12190,7 @@ body{
 
 .fp-fixed-expense-main{
   display:grid;
-  grid-template-columns:minmax(160px,1.15fr) minmax(145px,.85fr);
+  grid-template-columns:minmax(150px,1.1fr) minmax(130px,.8fr) minmax(145px,.9fr) minmax(155px,.9fr);
   gap:8px;
   min-width:0;
 }
@@ -12244,6 +12244,78 @@ body{
   font-size:8px;
 }
 
+.fp-fixed-truck-assignment-check{
+  display:grid;
+  gap:10px;
+  margin-top:12px;
+  border:1px solid #dbe5ed;
+  border-radius:11px;
+  background:#f8fbfe;
+  padding:12px;
+}
+
+.fp-fixed-truck-assignment-heading{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+}
+
+.fp-fixed-truck-assignment-heading h3{
+  color:#102238;
+  font-size:10px;
+  font-weight:800;
+}
+
+.fp-fixed-truck-assignment-heading p{
+  margin-top:3px;
+  color:#708399;
+  font-size:8px;
+}
+
+.fp-fixed-truck-assignment-count{
+  flex:none;
+  border:1px solid #cfe5d5;
+  border-radius:999px;
+  background:#eef8f0;
+  padding:5px 8px;
+  color:#176f37;
+  font-size:8px;
+  font-weight:800;
+}
+
+.fp-fixed-truck-picker{
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+
+.fp-fixed-truck-picker label{
+  flex:none;
+  color:#40566c;
+  font-size:8px;
+  font-weight:700;
+}
+
+.fp-fixed-truck-picker select{
+  width:min(100%,320px);
+  min-height:34px;
+  border:1px solid #d7e1ea;
+  border-radius:8px;
+  background:#fff;
+  padding:0 10px;
+  color:#102238;
+  font:inherit;
+  font-size:8px;
+  font-weight:700;
+  cursor:pointer;
+}
+
+.fp-fixed-truck-picker select:focus-visible{
+  outline:2px solid #10b981;
+  outline-offset:2px;
+}
+
 .fp-fixed-expense-add{
   display:flex;
   align-items:end;
@@ -12269,6 +12341,19 @@ body{
 }
 
 .fp-fixed-expense-add label>input{
+  width:100%;
+  height:38px;
+  border:1px solid #dce5ee;
+  border-radius:8px;
+  background:#fff;
+  padding:0 9px;
+  color:#304860;
+  outline:0;
+  font-size:8.5px;
+}
+
+.fp-fixed-expense-main label>select,
+.fp-fixed-expense-add label>select{
   width:100%;
   height:38px;
   border:1px solid #dce5ee;
@@ -12344,7 +12429,9 @@ body{
 
   .fp-business-money-input input,
   .fp-fixed-expense-main>input,
-  .fp-fixed-expense-add label>input{
+  .fp-fixed-expense-add label>input,
+  .fp-fixed-expense-main label>select,
+  .fp-fixed-expense-add label>select{
     font-size:16px !important;
   }
 
@@ -12365,6 +12452,51 @@ body{
   .fp-fixed-expense-presets>span{
     width:100%;
     font-size:11px;
+  }
+
+  .fp-fixed-truck-assignment-check{
+    padding:10px;
+  }
+
+  .fp-fixed-truck-assignment-heading{
+    align-items:flex-start;
+    flex-direction:column;
+  }
+
+  .fp-fixed-truck-assignment-heading h3{
+    font-size:12px;
+  }
+
+  .fp-fixed-truck-assignment-heading p{
+    font-size:10px;
+  }
+
+  .fp-fixed-truck-picker{
+    align-items:stretch;
+    flex-direction:column;
+  }
+
+  .fp-fixed-truck-picker label{
+    font-size:10px;
+  }
+
+  .fp-fixed-truck-picker select{
+    width:100%;
+    min-height:40px;
+    font-size:16px;
+  }
+
+  .fp-fixed-truck-assignment-grid{
+    grid-template-columns:1fr;
+  }
+
+  .fp-fixed-truck-assignment-card>div>strong{
+    font-size:11px;
+  }
+
+  .fp-fixed-truck-assignment-status,
+  .fp-fixed-truck-assignment-card>p{
+    font-size:9px;
   }
 
   .fp-fixed-expense-presets button{
@@ -12407,10 +12539,337 @@ body{
     height:44px;
   }
 
+  .fp-fixed-expense-main label>select,
+  .fp-fixed-expense-add label>select{
+    height:44px;
+  }
+
   .fp-fixed-expense-add>button{
     width:100%;
     height:43px;
     font-size:11px;
+  }
+}
+
+.fp-fixed-expense-toolbar{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  margin-top:12px;
+}
+
+.fp-fixed-expense-toolbar>p{
+  color:#708399;
+  font-size:8px;
+}
+
+.fp-fixed-expense-add-trigger,
+.fp-fixed-expense-edit,
+.fp-fixed-cancel{
+  min-height:32px;
+  border:1px solid #d2dee8;
+  border-radius:8px;
+  background:#fff;
+  padding:0 11px;
+  color:#102238;
+  font:inherit;
+  font-size:8px;
+  font-weight:700;
+  cursor:pointer;
+}
+
+.fp-fixed-expense-add-trigger{
+  border-color:#16853b;
+  background:#16853b;
+  color:#fff;
+}
+
+.fp-fixed-expense-add-trigger:disabled,
+.fp-fixed-expense-edit:disabled,
+.fp-fixed-cancel:disabled{
+  cursor:not-allowed;
+  opacity:.5;
+}
+
+.fp-fixed-expense-list{
+  gap:12px;
+}
+
+.fp-fixed-expense-group{
+  display:grid;
+  gap:6px;
+}
+
+.fp-fixed-expense-group-heading{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  border-bottom:1px solid #e4ebf1;
+  padding:0 2px 6px;
+}
+
+.fp-fixed-expense-group-heading>strong{
+  color:#102238;
+  font-size:9px;
+  font-weight:800;
+}
+
+.fp-fixed-expense-group-heading>span{
+  border-radius:999px;
+  background:#eaf6ec;
+  padding:4px 7px;
+  color:#176f37;
+  font-size:7px;
+  font-weight:700;
+}
+
+.fp-fixed-expense-group-heading>span.no-costs{
+  background:#edf2f7;
+  color:#667b90;
+}
+
+.fp-fixed-expense-group-list{
+  display:grid;
+  gap:6px;
+}
+
+.fp-fixed-expense-row{
+  display:block;
+  border:1px solid #e2eaf2;
+  border-radius:9px;
+  background:#fbfdff;
+  padding:9px 10px;
+}
+
+.fp-fixed-expense-summary{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto auto auto;
+  align-items:center;
+  gap:12px;
+}
+
+.fp-fixed-expense-summary-name,
+.fp-fixed-expense-summary-price{
+  display:grid;
+  gap:3px;
+  min-width:0;
+}
+
+.fp-fixed-expense-summary-name strong,
+.fp-fixed-expense-summary-price strong{
+  overflow:hidden;
+  color:#102238;
+  font-size:9px;
+  font-weight:800;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+
+.fp-fixed-expense-summary-name span,
+.fp-fixed-expense-summary-price span{
+  color:#718398;
+  font-size:7px;
+}
+
+.fp-fixed-expense-status{
+  border-radius:999px;
+  background:#edf2f7;
+  padding:5px 7px;
+  color:#607489;
+  font-size:7px;
+  font-weight:700;
+}
+
+.fp-fixed-expense-status.active{
+  background:#eaf6ec;
+  color:#176f37;
+}
+
+.fp-fixed-expense-edit:focus-visible,
+.fp-fixed-expense-add-trigger:focus-visible,
+.fp-fixed-cancel:focus-visible{
+  outline:2px solid #10b981;
+  outline-offset:2px;
+}
+
+.fp-fixed-expense-main label{
+  display:grid;
+  gap:5px;
+  min-width:0;
+}
+
+.fp-fixed-expense-main label>span,
+.fp-fixed-expense-add-fields label>span{
+  color:#667b90;
+  font-size:7.5px;
+  font-weight:700;
+}
+
+.fp-fixed-expense-main label>input,
+.fp-fixed-expense-main label>select,
+.fp-fixed-expense-add-fields label>input,
+.fp-fixed-expense-add-fields label>select{
+  width:100%;
+  height:38px;
+  border:1px solid #dce5ee;
+  border-radius:8px;
+  background:#fff;
+  padding:0 9px;
+  color:#304860;
+  font:inherit;
+  font-size:8.5px;
+}
+
+.fp-fixed-expense-active-control{
+  display:flex;
+  align-items:center;
+  gap:5px;
+  color:#50667b;
+  font-size:8px;
+  font-weight:700;
+}
+
+.fp-fixed-expense-active-control input{
+  accent-color:#10b981;
+}
+
+.fp-fixed-cancel{
+  color:#607489;
+}
+
+.fp-fixed-truck-no-cost-note{
+  border:1px dashed #d5e0e9;
+  border-radius:8px;
+  background:#f8fbfe;
+  padding:10px;
+  color:#718398;
+  font-size:8px;
+  line-height:1.45;
+}
+
+.fp-fixed-expense-add{
+  display:grid;
+  align-items:initial;
+  justify-content:initial;
+  gap:10px;
+}
+
+.fp-fixed-expense-add-heading strong{
+  color:#102238;
+  font-size:11px;
+  font-weight:800;
+}
+
+.fp-fixed-expense-add>.fp-fixed-expense-add-heading{
+  display:block;
+}
+
+.fp-fixed-expense-add-heading p{
+  margin-top:3px;
+  color:#708399;
+  font-size:8px;
+}
+
+.fp-fixed-expense-add-fields{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:8px;
+}
+
+.fp-fixed-expense-add-fields label{
+  display:grid;
+  gap:5px;
+  min-width:0;
+}
+
+.fp-fixed-expense-submit{
+  justify-self:end;
+  min-height:38px;
+  border:0;
+  border-radius:8px;
+  background:#16853b;
+  padding:0 14px;
+  color:#fff;
+  font:inherit;
+  font-size:8px;
+  font-weight:800;
+  cursor:pointer;
+}
+
+.fp-fixed-expense-submit:disabled{
+  cursor:not-allowed;
+  opacity:.5;
+}
+
+@media(max-width:767px){
+  .fp-fixed-expense-toolbar{
+    align-items:stretch;
+    flex-direction:column;
+  }
+
+  .fp-fixed-expense-toolbar>p,
+  .fp-fixed-expense-add-heading p{
+    font-size:10px;
+  }
+
+  .fp-fixed-expense-add-trigger,
+  .fp-fixed-expense-submit{
+    width:100%;
+    min-height:42px;
+    font-size:11px;
+  }
+
+  .fp-fixed-expense-summary{
+    grid-template-columns:minmax(0,1fr) auto;
+    gap:9px;
+  }
+
+  .fp-fixed-expense-summary-name strong,
+  .fp-fixed-expense-summary-price strong{
+    font-size:11px;
+  }
+
+  .fp-fixed-expense-status,
+  .fp-fixed-expense-summary-name span,
+  .fp-fixed-expense-summary-price span{
+    font-size:9px;
+  }
+
+  .fp-fixed-expense-edit{
+    grid-column:2;
+    min-height:38px;
+    font-size:10px;
+  }
+
+  .fp-fixed-expense-main label>span,
+  .fp-fixed-expense-add-fields label>span{
+    font-size:11px;
+  }
+
+  .fp-fixed-expense-main label>input,
+  .fp-fixed-expense-main label>select,
+  .fp-fixed-expense-add-fields label>input,
+  .fp-fixed-expense-add-fields label>select{
+    height:44px;
+    font-size:16px;
+  }
+
+  .fp-fixed-expense-add-fields{
+    grid-template-columns:1fr;
+  }
+
+  .fp-fixed-expense-actions{
+    flex-wrap:wrap;
+    justify-content:flex-start;
+  }
+
+  .fp-fixed-save,
+  .fp-fixed-delete,
+  .fp-fixed-cancel{
+    min-height:38px;
+    font-size:10px;
   }
 }
 /* === END Shared Business Costs Settings v3.5.0 === */
@@ -20177,6 +20636,53 @@ body{
   font-size:9px;
 }
 
+.fp-report-truck-selection{
+  display:grid;
+  gap:7px;
+  min-width:0;
+  margin:0;
+  border:1px solid #D8E1EA;
+  border-radius:8px;
+  padding:9px 10px;
+}
+
+.fp-report-truck-selection legend{
+  padding:0 4px;
+  color:#102238;
+  font-size:8px;
+  font-weight:700;
+}
+
+.fp-report-truck-selection>label,
+.fp-report-truck-selection>div label{
+  display:flex;
+  align-items:center;
+  gap:7px;
+  min-height:24px;
+  color:#34465C;
+  font-size:9px;
+  cursor:pointer;
+}
+
+.fp-report-truck-selection>div{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:3px 12px;
+  max-height:150px;
+  overflow:auto;
+  border-top:1px solid #E7EDF3;
+  padding-top:5px;
+}
+
+.fp-report-modal .fp-report-truck-selection input[type="checkbox"]{
+  width:14px;
+  min-height:14px;
+  height:14px;
+  margin:0;
+  padding:0;
+  accent-color:#10B981;
+}
+
 .fp-report-modal-error{
   border:1px solid #F5C5C5;
   border-radius:8px;
@@ -20319,6 +20825,17 @@ body{
   font-weight:800;
   text-overflow:ellipsis;
   white-space:nowrap;
+}
+
+.fp-report-fixed-assignment-note{
+  margin-top:10px;
+  border:1px solid #F2D28D;
+  border-radius:9px;
+  background:#FFF9EA;
+  padding:9px 12px;
+  color:#76520F;
+  font-size:9px;
+  line-height:1.5;
 }
 
 .fp-report-content-stack{

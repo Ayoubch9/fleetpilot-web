@@ -54,6 +54,7 @@ const weekHelpers = {
 
 const domain = transpileModule("src/lib/load-domain.ts", {
   "@/lib/fleetpilot-week": weekHelpers,
+  "@/lib/fixed-expense-rate": transpileModule("src/lib/fixed-expense-rate.ts"),
 });
 
 assert.strictEqual(
@@ -67,6 +68,11 @@ assert.strictEqual(
   false,
   "invalid state codes must be rejected"
 );
+assert.strictEqual(domain.normalizeUsLocationOrZip(" 28214 ").value, "28214");
+assert.strictEqual(domain.normalizeUsLocationOrZip("Houston, tx").value, "Houston, TX");
+assert.strictEqual(domain.normalizeUsLocationOrZip("28A14").ok, false);
+assert.strictEqual(domain.isUsZipCode("28214"), true);
+assert.strictEqual(domain.isUsZipCode("2821"), false);
 
 assert.strictEqual(
   domain.validateLoadMiles(0, 0).ok,
@@ -125,6 +131,50 @@ assert.notStrictEqual(
   "profit must never silently duplicate rate"
 );
 
+const historicalRateProfit = domain.calculateLoadProfitabilityMap({
+  loads: [
+    { id: "old-week", rate: 1000, loaded_miles: 100, pickup_date: "2026-10-26" },
+    { id: "new-week", rate: 1000, loaded_miles: 100, pickup_date: "2026-11-02" },
+  ],
+  expenses: [],
+  fixedExpenses: [{ id: "lease-1", amount: 400, is_active: true }],
+  fixedExpenseRates: [
+    { weekly_fixed_expense_id: "lease-1", amount: 400, is_active: true, effective_week_start: "2026-10-26" },
+    { weekly_fixed_expense_id: "lease-1", amount: 500, is_active: true, effective_week_start: "2026-11-02" },
+  ],
+});
+assert.strictEqual(historicalRateProfit.get("old-week").allocatedFixed, 400);
+assert.strictEqual(historicalRateProfit.get("new-week").allocatedFixed, 500);
+
+const sameWeekCorrectionProfit = domain.calculateLoadProfitabilityMap({
+  loads: [
+    { id: "completed-week", rate: 1000, loaded_miles: 100, pickup_date: "2026-10-26" },
+    { id: "current-week", rate: 1000, loaded_miles: 100, pickup_date: "2026-11-02" },
+  ],
+  expenses: [],
+  fixedExpenses: [{ id: "lease-1", amount: 500, is_active: true }],
+  fixedExpenseRates: [
+    { id: "old", weekly_fixed_expense_id: "lease-1", amount: 400, is_active: true, effective_week_start: "2026-10-26", created_at: "2026-10-20T12:00:00.000Z" },
+    { id: "current-original", weekly_fixed_expense_id: "lease-1", amount: 500, is_active: true, effective_week_start: "2026-11-02", created_at: "2026-10-29T12:00:00.000Z" },
+    { id: "current-correction", weekly_fixed_expense_id: "lease-1", amount: 550, is_active: true, effective_week_start: "2026-11-02", created_at: "2026-11-03T12:00:00.000Z" },
+  ],
+});
+assert.strictEqual(sameWeekCorrectionProfit.get("completed-week").allocatedFixed, 400);
+assert.strictEqual(sameWeekCorrectionProfit.get("current-week").allocatedFixed, 550);
+
+const futureRateProfit = domain.calculateLoadProfitabilityMap({
+  loads: [{ id: "before-start", rate: 1000, loaded_miles: 100, pickup_date: "2026-11-02" }],
+  expenses: [],
+  fixedExpenses: [{ id: "future-lease", amount: 700, is_active: true }],
+  fixedExpenseRates: [{
+    weekly_fixed_expense_id: "future-lease",
+    amount: 700,
+    is_active: true,
+    effective_week_start: "2026-11-09",
+  }],
+});
+assert.strictEqual(futureRateProfit.get("before-start").allocatedFixed, 0);
+
 
 const noCostMap = domain.calculateLoadProfitabilityMap({
   loads: [
@@ -160,14 +210,20 @@ const incompleteMap = domain.calculateLoadProfitabilityMap({
       category: "Tolls",
       expense_date: "2026-09-14",
     },
+    {
+      load_id: null,
+      amount: 25,
+      category: "DEF",
+      expense_date: "2026-09-14",
+    },
   ],
   fixedExpenses: [{ amount: 100, is_active: true }],
 });
 
 assert.strictEqual(
   incompleteMap.get("a").profit,
-  700,
-  "unlinked same-week fuel/toll costs plus the revenue fee should be included"
+  675,
+  "unlinked same-week fuel, DEF, and toll costs plus the revenue fee should be included"
 );
 
 

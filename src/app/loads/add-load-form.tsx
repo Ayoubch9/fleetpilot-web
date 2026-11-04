@@ -1,18 +1,21 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import SmartLoadImport from "./smart-load-import";
 import LoadStopsEditor from "./load-stops-editor";
-import UsCityStateAutocomplete from "./us-city-state-autocomplete";
 import {
   createEmptyLoadStop,
   legacyLoadEndpoints,
   LoadStop,
   validateLoadStops,
 } from "@/lib/load-stops";
-import { normalizeUsLocation, validateLoadMiles } from "@/lib/load-domain";
+import {
+  isUsZipCode,
+  normalizeUsLocationOrZip,
+  validateLoadMiles,
+} from "@/lib/load-domain";
 
 type Truck = {
   id: string;
@@ -25,8 +28,6 @@ type Draft = {
   loadNumber: string;
   referenceNumber: string;
   broker: string;
-  pickup: string;
-  delivery: string;
   rate: string;
 };
 
@@ -37,11 +38,29 @@ function emptyRoute(): LoadStop[] {
   ];
 }
 
+function routeMileageKey(stops: LoadStop[]) {
+  return JSON.stringify(stops.map((stop) => [
+    stop.location.trim(),
+    (stop.zipCode || "").trim(),
+  ]));
+}
+
+function routeLocationsAreReady(stops: LoadStop[]) {
+  return stops.length >= 2 && stops.every((stop) => {
+    const location = normalizeUsLocationOrZip(stop.location);
+    const zipCode = (stop.zipCode || "").trim();
+    return location.ok && (!zipCode || isUsZipCode(zipCode));
+  });
+}
+
 export default function AddLoadForm({ trucks }: { trucks: Truck[] }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [routeMileageBusy, setRouteMileageBusy] = useState(false);
+  const [routeMileageNotice, setRouteMileageNotice] = useState("");
+  const [loadedMiles, setLoadedMiles] = useState("");
   const [mode, setMode] = useState<"manual" | "telegram">("manual");
   const [detailsVisible, setDetailsVisible] = useState(true);
   const [smartImportSignal, setSmartImportSignal] = useState(0);
@@ -49,11 +68,12 @@ export default function AddLoadForm({ trucks }: { trucks: Truck[] }) {
     loadNumber: "",
     referenceNumber: "",
     broker: "",
-    pickup: "",
-    delivery: "",
     rate: "",
   });
   const [routeStops, setRouteStops] = useState<LoadStop[]>(emptyRoute);
+  const routeStopsRef = useRef(routeStops);
+  const calculatedRouteKeyRef = useRef("");
+  const routeCalculationIdRef = useRef(0);
 
 
 useEffect(() => {
@@ -95,28 +115,29 @@ useEffect(() => {
       form.get("loaded_miles"),
       form.get("deadhead_miles")
     );
-    const pickup = normalizeUsLocation(draft.pickup);
-    const delivery = normalizeUsLocation(draft.delivery);
-    const effectiveStops = routeStops.map((stop, index) => ({
+    const normalizedStops = routeStops.map((stop) => ({
       ...stop,
-      location:
-        stop.location.trim() ||
-        (index === 0 && pickup.ok
-          ? pickup.value
-          : index === routeStops.length - 1 && delivery.ok
-            ? delivery.value
-            : ""),
+      location: normalizeUsLocationOrZip(stop.location),
+    }));
+    const invalidStopIndex = normalizedStops.findIndex((stop) => !stop.location.ok);
+    if (invalidStopIndex >= 0) {
+      setError(
+        `Stop ${invalidStopIndex + 1}: enter a five-digit ZIP code or a valid U.S. city and state.`
+      );
+      setSaving(false);
+      return;
+    }
+    const effectiveStops = normalizedStops.map((stop) => ({
+      ...stop,
+      location: stop.location.ok ? stop.location.value : "",
     }));
     const stopError = validateLoadStops(effectiveStops);
-    const endpoints = legacyLoadEndpoints(routeStops);
+    const pickup = normalizeUsLocationOrZip(effectiveStops[0]?.location || "");
+    const delivery = normalizeUsLocationOrZip(
+      effectiveStops[effectiveStops.length - 1]?.location || ""
+    );
 
-    if (
-      !form.get("truck_id") ||
-      !form.get("load_number") ||
-      !endpoints.pickupDate ||
-      !endpoints.deliveryDate ||
-      rate <= 0
-    ) {
+    if (!form.get("truck_id") || !form.get("load_number") || rate <= 0) {
       setError("Complete the required load fields.");
       setSaving(false);
       return;
@@ -139,6 +160,13 @@ useEffect(() => {
       setSaving(false);
       return;
     }
+
+    effectiveStops[0] = { ...effectiveStops[0], location: pickup.value };
+    effectiveStops[effectiveStops.length - 1] = {
+      ...effectiveStops[effectiveStops.length - 1],
+      location: delivery.value,
+    };
+    const endpoints = legacyLoadEndpoints(effectiveStops);
 
     if (stopError) {
       setError(stopError);
@@ -173,11 +201,15 @@ useEffect(() => {
       loadNumber: "",
       referenceNumber: "",
       broker: "",
-      pickup: "",
-      delivery: "",
       rate: "",
     });
-    setRouteStops(emptyRoute());
+    const freshRoute = emptyRoute();
+    routeStopsRef.current = freshRoute;
+    setRouteStops(freshRoute);
+    setLoadedMiles("");
+    calculatedRouteKeyRef.current = "";
+    routeCalculationIdRef.current += 1;
+    setRouteMileageNotice("");
     setSaving(false);
     setOpen(false);
     router.refresh();
@@ -185,6 +217,71 @@ useEffect(() => {
 
   function patchDraft(data: Partial<Draft>) {
     setDraft((prev) => ({ ...prev, ...data }));
+  }
+
+  const calculateLoadedMiles = useCallback(async () => {
+    const requestedStops = routeStopsRef.current.map((stop) => ({
+      location: stop.location.trim(),
+      zipCode: (stop.zipCode || "").trim(),
+    }));
+    const requestedRouteKey = routeMileageKey(routeStopsRef.current);
+    const calculationId = ++routeCalculationIdRef.current;
+    setRouteMileageNotice("");
+    setRouteMileageBusy(true);
+    try {
+      const response = await fetch("/api/loads/route-miles", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ stops: requestedStops }),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(result?.error || "Could not calculate route miles.");
+      }
+      if (routeMileageKey(routeStopsRef.current) !== requestedRouteKey) return;
+      const miles = Number(result?.loadedMiles);
+      if (!Number.isFinite(miles) || miles <= 0) {
+        throw new Error("The route did not return valid mileage. Enter miles manually.");
+      }
+      setLoadedMiles(String(Math.round(miles)));
+      calculatedRouteKeyRef.current = requestedRouteKey;
+      setRouteMileageNotice(`${Math.round(miles).toLocaleString()} estimated loaded miles added. Review or edit the value below.`);
+    } catch (routeError) {
+      if (calculationId === routeCalculationIdRef.current) {
+        setRouteMileageNotice(
+          routeError instanceof Error
+            ? routeError.message
+            : "Could not calculate route miles. Enter miles manually."
+        );
+      }
+    } finally {
+      if (calculationId === routeCalculationIdRef.current) setRouteMileageBusy(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!open || !detailsVisible || !routeLocationsAreReady(routeStops)) return;
+    const requestedRouteKey = routeMileageKey(routeStops);
+    if (calculatedRouteKeyRef.current === requestedRouteKey) return;
+
+    const timeout = window.setTimeout(() => {
+      void calculateLoadedMiles();
+    }, 1000);
+    return () => window.clearTimeout(timeout);
+  }, [calculateLoadedMiles, detailsVisible, open, routeStops]);
+
+  function changeRouteStops(nextStops: LoadStop[]) {
+    const previousRouteKey = routeMileageKey(routeStopsRef.current);
+    const nextRouteKey = routeMileageKey(nextStops);
+    routeStopsRef.current = nextStops;
+    if (nextRouteKey !== previousRouteKey) {
+      routeCalculationIdRef.current += 1;
+      calculatedRouteKeyRef.current = "";
+      setLoadedMiles("");
+      setRouteMileageBusy(false);
+      setRouteMileageNotice("Route updated. Loaded Miles will recalculate automatically.");
+    }
+    setRouteStops(nextStops);
   }
 
   return (
@@ -225,25 +322,26 @@ useEffect(() => {
                   referenceNumber:
                     data.referenceNumber ?? draft.referenceNumber,
                   broker: data.broker ?? draft.broker,
-                  pickup: data.pickup ?? draft.pickup,
-                  delivery: data.delivery ?? draft.delivery,
                   rate: data.rate ?? draft.rate,
                 });
-                setRouteStops((current) => {
-                  const next = [...current];
-                  next[0] = {
-                    ...next[0],
-                    location: data.pickup ?? next[0].location,
-                    appointmentDate: data.pickupDate ?? next[0].appointmentDate,
-                  };
-                  const lastIndex = next.length - 1;
-                  next[lastIndex] = {
-                    ...next[lastIndex],
-                    location: data.delivery ?? next[lastIndex].location,
-                    appointmentDate: data.deliveryDate ?? next[lastIndex].appointmentDate,
-                  };
-                  return next;
-                });
+                const nextStops = [...routeStopsRef.current];
+                nextStops[0] = {
+                  ...nextStops[0],
+                  location: data.pickup ?? nextStops[0].location,
+                  appointmentDate: data.pickupDate ?? nextStops[0].appointmentDate,
+                };
+                const lastIndex = nextStops.length - 1;
+                nextStops[lastIndex] = {
+                  ...nextStops[lastIndex],
+                  location: data.delivery ?? nextStops[lastIndex].location,
+                  appointmentDate: data.deliveryDate ?? nextStops[lastIndex].appointmentDate,
+                };
+                routeStopsRef.current = nextStops;
+                routeCalculationIdRef.current += 1;
+                setRouteStops(nextStops);
+                setLoadedMiles("");
+                calculatedRouteKeyRef.current = "";
+                setRouteMileageNotice("");
                 setDetailsVisible(true);
               }}
             />
@@ -276,19 +374,17 @@ useEffect(() => {
                 setValue={(v) => patchDraft({ broker: v })}
                 wide
               />
-              <UsCityStateAutocomplete
-                name="pickup"
-                label="Pickup City, State *"
-                value={draft.pickup}
-                setValue={(value) => patchDraft({ pickup: value })}
-              />
-              <UsCityStateAutocomplete
-                name="delivery"
-                label="Delivery City, State *"
-                value={draft.delivery}
-                setValue={(value) => patchDraft({ delivery: value })}
-              />
-              <LoadStopsEditor stops={routeStops} onChange={setRouteStops} />
+              <LoadStopsEditor stops={routeStops} onChange={changeRouteStops} />
+              <div className="mv-load-route-mileage md:col-span-2">
+                <span>
+                  Enter City/State for every stop and add ZIP codes when available. Loaded Miles updates automatically after you pause. Facility entrances may differ; deadhead is excluded. You can edit the estimate. © openrouteservice / OpenStreetMap contributors.
+                </span>
+                {(routeMileageBusy || routeMileageNotice) && (
+                  <small role="status" aria-live="polite">
+                    {routeMileageBusy ? "Calculating route miles…" : routeMileageNotice}
+                  </small>
+                )}
+              </div>
               <ControlledField
                 name="rate"
                 label="Rate *"
@@ -303,6 +399,10 @@ useEffect(() => {
                 type="number"
                 step="1"
                 min="0"
+                value={loadedMiles}
+                onChange={(value) => {
+                  setLoadedMiles(value);
+                }}
               />
               <Field
                 name="deadhead_miles"
@@ -417,12 +517,16 @@ function Field({
   type = "text",
   step,
   min,
+  value,
+  onChange,
 }: {
   name: string;
   label: string;
   type?: string;
   step?: string;
   min?: string;
+  value?: string;
+  onChange?: (value: string) => void;
 }) {
   return (
     <label className="fp-add-load-field">
@@ -434,6 +538,8 @@ function Field({
         type={type}
         step={step}
         min={min}
+        value={value}
+        onChange={onChange ? (event) => onChange(event.target.value) : undefined}
         className="fp-add-load-control"
       />
     </label>

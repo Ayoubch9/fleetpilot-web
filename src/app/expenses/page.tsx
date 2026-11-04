@@ -6,6 +6,7 @@ import {
 import AppTabs from "@/components/app-tabs";
 import KpiTile from "@/components/kpi-tile";
 import { formatMoney } from "@/lib/format";
+import { expenseUnitPrice, summarizeFuelAndDefExpenses } from "@/lib/expense-fuel-summary";
 import Link from "next/link";
 import AppShell from "@/components/app-shell";
 import { EmptyState } from "@/components/fleet-ui";
@@ -215,9 +216,13 @@ if (isExactExpenseNumberLookup) {
   const categoryAmounts = Object.fromEntries(
     categorySummary.map((item) => [item.key, item.amount])
   ) as Record<string, number>;
-  const fuel = categoryAmounts.fuel || 0;
+  const fuelSummary = summarizeFuelAndDefExpenses(filteredExpenses);
+  const fuel = fuelSummary.totalFuelSpend;
   const maintenance = categoryAmounts.maintenance || 0;
   const otherExpenses = categoryAmounts.other || 0;
+  const defPurchaseCount = filteredExpenses.filter(
+    (expense) => expenseCategoryKey(expense.category) === "def"
+  ).length;
 
   const categoryCounts = Object.fromEntries(
     TAB_CATEGORIES.map((tab) => [
@@ -343,7 +348,7 @@ if (isExactExpenseNumberLookup) {
                 label="Fuel Expenses"
                                 value={money(fuel)}
                                 delta={dateFrom || dateTo ? "Selected range" : "All time"}
-                                note={dateFrom || dateTo ? expenseRangeLabel(dateFrom, dateTo) : "recorded fuel"}
+                                note={`Fuel ${money(fuelSummary.fuelSpend)} + DEF ${money(fuelSummary.defSpend)}`}
               />
               <KpiTile
                 label="Maintenance"
@@ -406,7 +411,12 @@ if (isExactExpenseNumberLookup) {
                           <td>{longDate(expense.expense_date)}</td>
 
                           <td className="fp-expense-description">
-                            {expense.description || expense.vendor || "Expense"}
+                            <span>{expense.description || expense.vendor || "Expense"}</span>
+                            {expenseCategoryKey(expense.category) === "def" && numberValue(expense.gallons) > 0 && (
+                              <small className="fp-expense-def-detail">
+                                {numberValue(expense.gallons).toFixed(2)} gal · {money(expenseUnitPrice(expense))}/gal
+                              </small>
+                            )}
                           </td>
 
                           <td>
@@ -503,6 +513,26 @@ if (isExactExpenseNumberLookup) {
 
               <ExpenseQuickActions expenses={allExpenses} trucks={trucks} loads={loads} />
             </section>
+
+            {defPurchaseCount > 0 && (
+              <section className="fp-expense-side-card fp-expense-def-summary">
+                <div className="fp-expense-side-head">
+                  <h2>DEF Details</h2>
+                  <span>{money(fuelSummary.defSpend)} Total</span>
+                </div>
+                <div className="fp-expense-def-metrics">
+                  <div>
+                    <span>Gallons consumed</span>
+                    <strong>{fuelSummary.defGallons.toFixed(2)} gal</strong>
+                  </div>
+                  <div>
+                    <span>Average price</span>
+                    <strong>{fuelSummary.defGallons > 0 ? `${money(fuelSummary.defAveragePrice)}/gal` : "—"}</strong>
+                  </div>
+                </div>
+                <p>{defPurchaseCount} DEF purchase{defPurchaseCount === 1 ? "" : "s"} in the current filters.</p>
+              </section>
+            )}
 
             <section className="fp-expense-side-card">
               <div className="fp-expense-side-head">
@@ -644,6 +674,7 @@ type ExpenseCategory = {
 
 function expenseChartColor(key: string) {
   if (key === "fuel") return "#10B981";
+  if (key === "def") return "#7C3AED";
   if (key === "maintenance") return "#102238";
   if (key === "tolls") return "#D97706";
   if (key === "insurance") return "#DC2626";
@@ -654,6 +685,9 @@ function categoryMeta(category?: string | null) {
   const key = categoryKey(category);
   if (key === "fuel") {
     return { label: "Fuel", text: "#4a9f5b", soft: "#e8f7e9" };
+  }
+  if (key === "def") {
+    return { label: "DEF", text: "#7253df", soft: "#f0ebff" };
   }
   if (key === "maintenance") {
     return { label: "Maintenance", text: "#7253df", soft: "#f0ebff" };

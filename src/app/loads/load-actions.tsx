@@ -4,7 +4,7 @@ import { FormEvent, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { normalizeUsLocation, validateLoadMiles } from "@/lib/load-domain";
+import { normalizeUsLocationOrZip, validateLoadMiles } from "@/lib/load-domain";
 import LoadStopsEditor from "./load-stops-editor";
 import {
   getLoadStops,
@@ -91,10 +91,22 @@ export default function LoadActions({
       form.get("loaded_miles"),
       form.get("deadhead_miles")
     );
-    const pickup = normalizeUsLocation(load.pickup || "");
-    const delivery = normalizeUsLocation(load.delivery || "");
-    const stopError = validateLoadStops(routeStops);
-    const endpoints = legacyLoadEndpoints(routeStops);
+    const normalizedStops = routeStops.map((stop) => ({
+      ...stop,
+      location: normalizeUsLocationOrZip(stop.location),
+    }));
+    const invalidStopIndex = normalizedStops.findIndex((stop) => !stop.location.ok);
+    if (invalidStopIndex >= 0) {
+      setSaving(false);
+      setError(`Stop ${invalidStopIndex + 1}: enter a five-digit ZIP code or a valid U.S. city and state.`);
+      return;
+    }
+    const effectiveStops = normalizedStops.map((stop) => ({
+      ...stop,
+      location: stop.location.ok ? stop.location.value : "",
+    }));
+    const stopError = validateLoadStops(effectiveStops);
+    const endpoints = legacyLoadEndpoints(effectiveStops);
 
     if (
       !form.get("truck_id") ||
@@ -127,11 +139,11 @@ export default function LoadActions({
         truck_id: String(form.get("truck_id")),
         load_number: String(form.get("load_number")).trim(),
         broker: String(form.get("broker") || "").trim(),
-        pickup: pickup.ok ? pickup.value : endpoints.pickup,
-        delivery: delivery.ok ? delivery.value : endpoints.delivery,
+        pickup: endpoints.pickup,
+        delivery: endpoints.delivery,
         pickup_date: endpoints.pickupDate,
         delivery_date: endpoints.deliveryDate,
-        route_stops: routeStops,
+        route_stops: effectiveStops,
         rate,
         loaded_miles: mileage.loadedMiles,
         deadhead_miles: mileage.deadheadMiles,

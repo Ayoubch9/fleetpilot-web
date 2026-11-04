@@ -11,11 +11,13 @@ type TruckOption = {
 
 export default function ReportActions({
   trucks,
+  selectedTruckIds,
   companyName,
   periodLabel,
   exportRows,
 }: {
   trucks: TruckOption[];
+  selectedTruckIds: string[];
   companyName: string;
   periodLabel: string;
   exportRows: string[][];
@@ -25,7 +27,9 @@ export default function ReportActions({
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
-  const [customTruck, setCustomTruck] = useState("all");
+  const [customTruckIds, setCustomTruckIds] = useState<string[]>(
+    selectedTruckIds.length > 0 ? selectedTruckIds : trucks.map((truck) => truck.id)
+  );
   const [customError, setCustomError] = useState("");
 
   const [frequency, setFrequency] = useState("weekly");
@@ -78,13 +82,20 @@ export default function ReportActions({
       return;
     }
 
+    if (customTruckIds.length === 0) {
+      setCustomError("Select at least one truck or choose All Trucks.");
+      return;
+    }
+
     const params = new URLSearchParams();
     params.set("period", "custom");
     params.set("from", customFrom);
     params.set("to", customTo);
 
-    if (customTruck !== "all") {
-      params.set("truck", customTruck);
+    if (customTruckIds.length !== trucks.length) {
+      for (const truckId of customTruckIds) {
+        params.append("truck", truckId);
+      }
     }
 
     router.push(`/reports?${params.toString()}`);
@@ -196,20 +207,39 @@ export default function ReportActions({
                   </label>
                 </div>
 
-                <label>
-                  <span>Truck</span>
-                  <select
-                    value={customTruck}
-                    onChange={(event) => setCustomTruck(event.target.value)}
-                  >
-                    <option value="all">All Trucks</option>
+                <fieldset className="fp-report-truck-selection">
+                  <legend>Trucks in report</legend>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={customTruckIds.length === trucks.length}
+                      onChange={(event) =>
+                        setCustomTruckIds(
+                          event.target.checked ? trucks.map((truck) => truck.id) : []
+                        )
+                      }
+                    />
+                    <span>All Trucks</span>
+                  </label>
+                  <div>
                     {trucks.map((truck) => (
-                      <option value={truck.id} key={truck.id}>
-                        Truck #{truck.unit}
-                      </option>
+                      <label key={truck.id}>
+                        <input
+                          type="checkbox"
+                          checked={customTruckIds.includes(truck.id)}
+                          onChange={(event) =>
+                            setCustomTruckIds((current) =>
+                              event.target.checked
+                                ? [...current, truck.id]
+                                : current.filter((id) => id !== truck.id)
+                            )
+                          }
+                        />
+                        <span>Truck #{truck.unit}</span>
+                      </label>
                     ))}
-                  </select>
-                </label>
+                  </div>
+                </fieldset>
 
                 {customError && (
                   <div className="fp-report-modal-error">{customError}</div>

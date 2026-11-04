@@ -825,6 +825,46 @@
   font-weight:700!important;
 }
 
+.mv-expenses-control-center .fp-expense-def-summary{
+  display:grid!important;
+  gap:12px!important;
+}
+
+.mv-expenses-control-center .fp-expense-def-metrics{
+  display:grid!important;
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  gap:8px!important;
+}
+
+.mv-expenses-control-center .fp-expense-def-metrics>div{
+  display:grid!important;
+  gap:5px!important;
+  border:1px solid var(--mv-exp-border)!important;
+  border-radius:10px!important;
+  background:var(--mv-exp-canvas)!important;
+  padding:10px!important;
+}
+
+.mv-expenses-control-center .fp-expense-def-metrics span,
+.mv-expenses-control-center .fp-expense-def-summary>p,
+.mv-expenses-control-center .fp-expense-def-detail{
+  color:var(--mv-exp-muted)!important;
+  font-size:9px!important;
+}
+
+.mv-expenses-control-center .fp-expense-def-metrics strong{
+  color:var(--mv-exp-navy)!important;
+  font-family:var(--mv-control-mono),"JetBrains Mono",monospace!important;
+  font-size:12px!important;
+  font-weight:800!important;
+}
+
+.mv-expenses-control-center .fp-expense-def-detail{
+  display:block!important;
+  margin-top:3px!important;
+  font-family:var(--mv-control-mono),"JetBrains Mono",monospace!important;
+}
+
 /* Ranked expenses */
 .mv-expenses-control-center .fp-expense-ranking{
   display:grid!important;

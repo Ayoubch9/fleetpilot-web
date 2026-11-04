@@ -2,6 +2,7 @@ import { CHART_PALETTE } from "@/lib/chart-palette";
 
 export const EXPENSE_TAXONOMY = [
   { key: "fuel", label: "Fuel", color: CHART_PALETTE.green },
+  { key: "def", label: "DEF", color: CHART_PALETTE.purple },
   { key: "maintenance", label: "Maintenance", color: CHART_PALETTE.purple },
   { key: "tolls", label: "Tolls", color: CHART_PALETTE.amber },
   { key: "insurance", label: "Insurance", color: CHART_PALETTE.red },
@@ -16,6 +17,7 @@ export function expenseCategoryKey(
 ): ExpenseTaxonomyKey {
   const key = (category || "Other").trim().toLowerCase();
 
+  if (key === "def" || key.includes("diesel exhaust fluid")) return "def";
   if (key.includes("fuel")) return "fuel";
   if (
     key.includes("maintenance") ||

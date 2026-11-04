@@ -55,6 +55,7 @@ const weekHelpers={
 
 const domain=transpileModule("src/lib/load-domain.ts",{
   "@/lib/fleetpilot-week":weekHelpers,
+  "@/lib/fixed-expense-rate":transpileModule("src/lib/fixed-expense-rate.ts"),
 });
 
 const map=domain.calculateLoadProfitabilityMap({

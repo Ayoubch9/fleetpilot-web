@@ -6,6 +6,7 @@ export type LoadStop = {
   kind: LoadStopKind;
   facility: string;
   location: string;
+  zipCode?: string;
   appointmentDate: string;
   appointmentTime: string;
   timeCertainty: LoadStopTimeCertainty;
@@ -35,6 +36,7 @@ export function createEmptyLoadStop(kind: LoadStopKind = "STOP"): LoadStop {
     kind,
     facility: "",
     location: "",
+    zipCode: "",
     appointmentDate: "",
     appointmentTime: "",
     timeCertainty: "TBD",
@@ -47,6 +49,7 @@ function isLoadStop(value: unknown, index: number): value is LoadStop {
   const stop = value as Partial<LoadStop>;
   return (
     typeof stop.location === "string" &&
+    (stop.zipCode == null || typeof stop.zipCode === "string") &&
     ["PICKUP", "DELIVERY", "STOP"].includes(String(stop.kind)) &&
     (stop.facility == null || typeof stop.facility === "string") &&
     (stop.appointmentDate == null || typeof stop.appointmentDate === "string") &&
@@ -69,6 +72,7 @@ export function normalizeLoadStops(value: unknown): LoadStop[] {
       kind: stop.kind as LoadStopKind,
       facility: stop.facility || "",
       location: (stop.location || "").trim(),
+      zipCode: (stop.zipCode || "").trim(),
       appointmentDate: stop.appointmentDate || "",
       appointmentTime: stop.appointmentTime || "",
       timeCertainty: stop.timeCertainty || "TBD",
@@ -90,6 +94,7 @@ export function getLoadStops(
       kind: "PICKUP",
       facility: "",
       location: legacy.pickup || "",
+      zipCode: "",
       appointmentDate: legacy.pickup_date?.slice(0, 10) || "",
       appointmentTime: "",
       timeCertainty: "TBD",
@@ -100,6 +105,7 @@ export function getLoadStops(
       kind: "DELIVERY",
       facility: "",
       location: legacy.delivery || "",
+      zipCode: "",
       appointmentDate: legacy.delivery_date?.slice(0, 10) || "",
       appointmentTime: "",
       timeCertainty: "TBD",
@@ -117,6 +123,9 @@ export function validateLoadStops(stops: LoadStop[]): string | null {
   }
   if (stops.some((stop) => !stop.location.trim())) {
     return "Add a location for every stop.";
+  }
+  if (stops.some((stop) => stop.zipCode?.trim() && !/^\d{5}$/.test(stop.zipCode.trim()))) {
+    return "Enter a valid five-digit ZIP code for every ZIP you add.";
   }
   if (!stops[0].appointmentDate || !stops[stops.length - 1].appointmentDate) {
     return "Add the pickup and final delivery dates.";

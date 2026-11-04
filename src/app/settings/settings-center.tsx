@@ -60,7 +60,42 @@ type FixedExpense = {
   name: string;
   amount: number;
   is_active: boolean;
+  effective_week_start: string;
+  truck_id: string | null;
 };
+
+type FixedExpenseAssignmentFilter = "all" | "missing" | "unassigned" | `truck:${string}`;
+
+type FixedExpenseRate = {
+  id?: string;
+  company_id: string;
+  weekly_fixed_expense_id: string;
+  amount: number | string;
+  is_active: boolean;
+  effective_week_start: string;
+  created_at?: string;
+};
+
+function currentMondayIsoDate() {
+  const today = new Date();
+  const monday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  return `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, "0")}-${String(monday.getDate()).padStart(2, "0")}`;
+}
+
+function isMondayDate(value: string) {
+  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return false;
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  return date.getFullYear() === Number(match[1]) &&
+    date.getMonth() === Number(match[2]) - 1 &&
+    date.getDate() === Number(match[3]) &&
+    date.getDay() === 1;
+}
+
+function isCurrentOrFutureWeek(value: string) {
+  return isMondayDate(value) && value >= currentMondayIsoDate();
+}
 
 type Preferences = {
   language: string;
@@ -110,7 +145,11 @@ export default function SettingsCenter({
   preferencesReady,
   initialCompanyFeeSettings,
   initialFixedExpenses,
+  initialFixedExpenseRates,
+  companyTrucks,
   businessCostsReady,
+  fixedExpenseRatesReady,
+  fixedExpenseTruckAssignmentReady,
   subscriptionInfo,
   publicBeta,
 }: {
@@ -129,7 +168,11 @@ export default function SettingsCenter({
   preferencesReady: boolean;
   initialCompanyFeeSettings: Partial<CompanyFeeSettings> | null;
   initialFixedExpenses: Array<Partial<FixedExpense>>;
+  initialFixedExpenseRates: Array<Partial<FixedExpenseRate>>;
+  companyTrucks: Array<{ id: string; unit_number: string }>;
   businessCostsReady: boolean;
+  fixedExpenseRatesReady: boolean;
+  fixedExpenseTruckAssignmentReady: boolean;
   deletionPending: boolean;
   subscriptionInfo: SubscriptionInfo;
   publicBeta: boolean;
@@ -181,18 +224,49 @@ export default function SettingsCenter({
         ? true
         : Boolean(initialCompanyFeeSettings.is_mileage_fee_active),
   });
-  const [fixedExpenses, setFixedExpenses] = useState<FixedExpense[]>(
-    initialFixedExpenses.map((row) => ({
+  const [fixedExpenseRates, setFixedExpenseRates] = useState<FixedExpenseRate[]>(
+    initialFixedExpenseRates.map((rate) => ({
+      id: rate.id || undefined,
+      company_id: rate.company_id || companyId,
+      weekly_fixed_expense_id: rate.weekly_fixed_expense_id || "",
+      amount: Number(rate.amount || 0),
+      is_active: rate.is_active == null ? true : Boolean(rate.is_active),
+      effective_week_start: rate.effective_week_start || currentMondayIsoDate(),
+      created_at: rate.created_at || undefined,
+    }))
+  );
+  const initialExpenses = initialFixedExpenses.map((row) => ({
       id: row.id || "",
       company_id: row.company_id || companyId || null,
       name: row.name || "Fixed Expense",
       amount: Number(row.amount || 0),
       is_active:
         row.is_active == null ? true : Boolean(row.is_active),
-    }))
+      effective_week_start: currentMondayIsoDate(),
+      truck_id: row.truck_id || null,
+    }));
+  const [fixedExpenses, setFixedExpenses] = useState<FixedExpense[]>(() =>
+    initialExpenses.map((expense) => {
+      const applicable = fixedExpenseRates
+        .filter((rate) => rate.weekly_fixed_expense_id === expense.id && rate.effective_week_start <= currentMondayIsoDate())
+        .sort((a, b) =>
+          b.effective_week_start.localeCompare(a.effective_week_start) ||
+          (b.created_at || "").localeCompare(a.created_at || "") ||
+          (b.id || "").localeCompare(a.id || "")
+        )[0];
+      return applicable
+        ? { ...expense, amount: Number(applicable.amount), is_active: applicable.is_active }
+        : expense;
+    })
   );
   const [newFixedName, setNewFixedName] = useState("");
   const [newFixedAmount, setNewFixedAmount] = useState("");
+  const [newFixedTruckId, setNewFixedTruckId] = useState("");
+  const [newFixedEffectiveWeek, setNewFixedEffectiveWeek] = useState(currentMondayIsoDate());
+  const [addFixedExpenseOpen, setAddFixedExpenseOpen] = useState(false);
+  const [editingFixedExpense, setEditingFixedExpense] = useState<FixedExpense | null>(null);
+  const [fixedExpenseAssignmentFilter, setFixedExpenseAssignmentFilter] =
+    useState<FixedExpenseAssignmentFilter>("all");
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
   const [billingBusy, setBillingBusy] = useState(false);
@@ -202,6 +276,38 @@ export default function SettingsCenter({
   const [deleteBusy, setDeleteBusy] = useState(false);
 
   const owner = role.toLowerCase() === "owner";
+
+  const truckExpenseAssignments = companyTrucks.map((truck) => ({
+    ...truck,
+    expenses: fixedExpenses.filter((expense) => expense.truck_id === truck.id),
+  }));
+  const assignedTruckCount = truckExpenseAssignments.filter(
+    (truck) => truck.expenses.length > 0
+  ).length;
+  const unassignedTruckCount = Math.max(0, companyTrucks.length - assignedTruckCount);
+  const unassignedExpenseCount = fixedExpenses.filter((expense) => !expense.truck_id).length;
+  const visibleTruckExpenseAssignments = truckExpenseAssignments.filter((truck) => {
+    if (fixedExpenseAssignmentFilter === "missing") return truck.expenses.length === 0;
+    if (fixedExpenseAssignmentFilter === "unassigned") return false;
+    if (fixedExpenseAssignmentFilter.startsWith("truck:")) {
+      return truck.id === fixedExpenseAssignmentFilter.slice("truck:".length);
+    }
+    return true;
+  });
+  const fixedExpenseGroups = [
+    ...visibleTruckExpenseAssignments.map((truck) => ({
+      key: truck.id,
+      label: `Truck #${truck.unit_number}`,
+      expenses: truck.expenses,
+    })),
+    ...((fixedExpenseAssignmentFilter === "all" || fixedExpenseAssignmentFilter === "unassigned") && unassignedExpenseCount > 0
+      ? [{
+          key: "unassigned",
+          label: "Company / unassigned",
+          expenses: fixedExpenses.filter((expense) => !expense.truck_id),
+        }]
+      : []),
+  ];
 
   const trialEnd = new Date(subscriptionInfo.trialEndsAt);
   const now = new Date();
@@ -495,10 +601,27 @@ async function removeAvatar() {
 
   async function saveFixedExpense(row: FixedExpense) {
     if (!owner || !companyId) return;
+    if (!fixedExpenseTruckAssignmentReady) {
+      setMessage("Run supabase_fixed_expense_truck_assignment_setup.sql before assigning leases to trucks.");
+      return;
+    }
+    if (!fixedExpenseRatesReady) {
+      setMessage("Run the effective-dated fixed-expense-rate migration before saving prices.");
+      return;
+    }
 
     const name = row.name.trim();
     if (!name) {
       setMessage("Fixed expense name is required.");
+      return;
+    }
+
+    if (!isMondayDate(row.effective_week_start)) {
+      setMessage("Choose a Monday for the week when this price takes effect.");
+      return;
+    }
+    if (!isCurrentOrFutureWeek(row.effective_week_start)) {
+      setMessage("Completed weeks are locked. Choose the current week or a future Monday.");
       return;
     }
 
@@ -507,47 +630,56 @@ async function removeAvatar() {
 
     try {
       const supabase = createClient();
-      const payload = {
+      const { error: nameError } = await supabase
+        .from("weekly_fixed_expenses")
+        .update({ name, truck_id: row.truck_id })
+        .eq("id", row.id)
+        .eq("company_id", companyId);
+      if (nameError) throw nameError;
+
+      const currentAtSelectedWeek = fixedExpenseRates
+        .filter((rate) => rate.weekly_fixed_expense_id === row.id && rate.effective_week_start <= row.effective_week_start)
+        .sort((a, b) =>
+          b.effective_week_start.localeCompare(a.effective_week_start) ||
+          (b.created_at || "").localeCompare(a.created_at || "") ||
+          (b.id || "").localeCompare(a.id || "")
+        )[0];
+      const nextRate = {
         company_id: companyId,
-        name,
+        weekly_fixed_expense_id: row.id,
         amount: Number(row.amount || 0),
         is_active: row.is_active,
+        effective_week_start: row.effective_week_start,
+        created_by: userId,
       };
-
-      if (row.id) {
-        const { error } = await supabase
-          .from("weekly_fixed_expenses")
-          .update(payload)
-          .eq("id", row.id);
-
-        if (error) throw error;
-      } else {
-        const { data, error } = await supabase
-          .from("weekly_fixed_expenses")
-          .insert(payload)
-          .select("id, company_id, name, amount, is_active")
+      const rateChanged = currentAtSelectedWeek
+        ? Number(currentAtSelectedWeek.amount) !== nextRate.amount || currentAtSelectedWeek.is_active !== nextRate.is_active
+        : Number(initialFixedExpenses.find((item) => item.id === row.id)?.amount || 0) !== nextRate.amount || row.is_active !== true;
+      if (rateChanged) {
+        const { data: savedRate, error: rateError } = await supabase
+          .from("weekly_fixed_expense_rates")
+          .insert(nextRate)
+          .select("id, company_id, weekly_fixed_expense_id, amount, is_active, effective_week_start, created_at")
           .single();
-
-        if (error) throw error;
-
-        setFixedExpenses((current) =>
-          current.map((item) =>
-            item === row
-              ? {
-                  id: data.id,
-                  company_id: data.company_id || companyId,
-                  name: data.name,
-                  amount: Number(data.amount || 0),
-                  is_active: Boolean(data.is_active),
-                }
-              : item
+        if (rateError?.code === "23505") {
+          throw new Error("Apply supabase_fixed_expense_same_week_corrections_setup.sql to update a cost already recorded for this week.");
+        }
+        if (rateError) throw rateError;
+        setFixedExpenseRates((current) =>
+          [...current, savedRate as FixedExpenseRate].sort((a, b) =>
+            a.effective_week_start.localeCompare(b.effective_week_start) ||
+            (a.created_at || "").localeCompare(b.created_at || "")
           )
         );
       }
-
+      const assignedTruck = companyTrucks.find((truck) => truck.id === row.truck_id);
       setMessage(
-        `${name} saved. This fixed weekly cost is shared with the mobile app.`
+        rateChanged
+          ? `${name} saved for ${assignedTruck ? `Truck #${assignedTruck.unit_number}` : "the company"}. This rate applies starting the week of ${row.effective_week_start}. Earlier weeks keep their previous rate.`
+          : `${name} saved${assignedTruck ? ` for Truck #${assignedTruck.unit_number}` : " as a company-level cost"}. No new price history was needed because the rate and status are unchanged.`
       );
+      setFixedExpenses((current) => current.map((item) => item.id === row.id ? { ...item, ...row } : item));
+      setEditingFixedExpense(null);
       router.refresh();
     } catch (caught) {
       setMessage(
@@ -562,12 +694,28 @@ async function removeAvatar() {
 
   async function addFixedExpense() {
     if (!owner || !companyId) return;
+    if (!fixedExpenseTruckAssignmentReady) {
+      setMessage("Run supabase_fixed_expense_truck_assignment_setup.sql before assigning leases to trucks.");
+      return;
+    }
+    if (!fixedExpenseRatesReady) {
+      setMessage("Run the effective-dated fixed-expense-rate migration before adding prices.");
+      return;
+    }
 
     const name = newFixedName.trim();
     const amount = Number(newFixedAmount || 0);
 
     if (!name) {
       setMessage("Enter a fixed expense name.");
+      return;
+    }
+    if (!isCurrentOrFutureWeek(newFixedEffectiveWeek)) {
+      setMessage("Choose the current week or a future Monday for this fixed cost.");
+      return;
+    }
+    if (!newFixedTruckId) {
+      setMessage("Choose the truck this fixed expense belongs to.");
       return;
     }
 
@@ -583,11 +731,27 @@ async function removeAvatar() {
           name,
           amount,
           is_active: true,
+          truck_id: newFixedTruckId,
         })
-        .select("id, company_id, name, amount, is_active")
+        .select("id, company_id, name, amount, is_active, truck_id")
         .single();
 
       if (error) throw error;
+
+      const { error: rateError } = await supabase
+        .from("weekly_fixed_expense_rates")
+        .insert({
+          company_id: companyId,
+          weekly_fixed_expense_id: data.id,
+          amount,
+          is_active: true,
+          effective_week_start: newFixedEffectiveWeek,
+          created_by: userId,
+        });
+      if (rateError) {
+        await supabase.from("weekly_fixed_expenses").delete().eq("id", data.id).eq("company_id", companyId);
+        throw rateError;
+      }
 
       setFixedExpenses((current) => [
         ...current,
@@ -597,14 +761,29 @@ async function removeAvatar() {
           name: data.name,
           amount: Number(data.amount || 0),
           is_active: Boolean(data.is_active),
+          effective_week_start: newFixedEffectiveWeek,
+          truck_id: data.truck_id || null,
         },
       ].sort((a, b) => a.name.localeCompare(b.name)));
+      setFixedExpenseRates((current) => [
+        ...current,
+        {
+          company_id: companyId,
+          weekly_fixed_expense_id: data.id,
+          amount,
+          is_active: true,
+          effective_week_start: newFixedEffectiveWeek,
+        },
+      ]);
 
       setNewFixedName("");
       setNewFixedAmount("");
+      setNewFixedTruckId("");
+      setNewFixedEffectiveWeek(currentMondayIsoDate());
       setMessage(
-        `${name} added. It is now part of the shared weekly fixed expenses.`
+        `${name} added starting the week of ${newFixedEffectiveWeek}.`
       );
+      setAddFixedExpenseOpen(false);
       router.refresh();
     } catch (caught) {
       setMessage(
@@ -619,10 +798,14 @@ async function removeAvatar() {
 
   async function deleteFixedExpense(row: FixedExpense) {
     if (!owner || !row.id) return;
+    if (!fixedExpenseRatesReady) {
+      setMessage("Run the effective-dated fixed-expense-rate migration before ending this expense.");
+      return;
+    }
 
     if (
       !window.confirm(
-        `Delete "${row.name}" from weekly fixed expenses?`
+        `End "${row.name}" starting the week of ${row.effective_week_start}? Earlier weeks will keep this cost.`
       )
     ) {
       return;
@@ -633,21 +816,40 @@ async function removeAvatar() {
 
     try {
       const supabase = createClient();
+      if (!isCurrentOrFutureWeek(row.effective_week_start)) {
+        setMessage("Completed weeks are locked. Choose the current week or a future Monday before ending this cost.");
+        return;
+      }
       const { error } = await supabase
-        .from("weekly_fixed_expenses")
-        .delete()
-        .eq("id", row.id);
+        .from("weekly_fixed_expense_rates")
+        .insert({
+          company_id: companyId,
+          weekly_fixed_expense_id: row.id,
+          amount: row.amount,
+          is_active: false,
+          effective_week_start: row.effective_week_start,
+          created_by: userId,
+        });
 
       if (error) throw error;
 
-      setFixedExpenses((current) =>
-        current.filter((item) => item.id !== row.id)
-      );
-      setMessage(`${row.name} deleted.`);
+      setFixedExpenses((current) => current.map((item) => item.id === row.id ? { ...item, is_active: false } : item));
+      setFixedExpenseRates((current) => [...current, {
+        company_id: companyId,
+        weekly_fixed_expense_id: row.id,
+        amount: row.amount,
+        is_active: false,
+        effective_week_start: row.effective_week_start,
+        created_at: new Date().toISOString(),
+      }]);
+      setMessage(`${row.name} ends starting the week of ${row.effective_week_start}. Earlier weeks remain unchanged.`);
+      setEditingFixedExpense(null);
       router.refresh();
     } catch (caught) {
       setMessage(
-        caught instanceof Error
+        caught && typeof caught === "object" && "code" in caught && caught.code === "23505"
+          ? "Apply supabase_fixed_expense_same_week_corrections_setup.sql to update a cost already recorded for this week."
+          : caught instanceof Error
           ? caught.message
           : "Could not delete fixed expense."
       );
@@ -668,6 +870,7 @@ async function removeAvatar() {
 
     setNewFixedName(name);
     setNewFixedAmount("");
+    setAddFixedExpenseOpen(true);
   }
 
   async function resetPassword() {
@@ -780,18 +983,18 @@ async function removeAvatar() {
           { key: "legal", label: "Legal & Privacy" },
           { key: "security", label: "Security" },
         ]}
-        onChange={(key) => {
-          const nextTab = key as SettingsTab;
-          setTab(nextTab);
-          if (
-            nextTab !== "business-costs" &&
-            new URLSearchParams(window.location.search).get("tab") === "business-costs"
-          ) {
-            const url = new URL(window.location.href);
-            url.searchParams.delete("tab");
-            window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
-          }
-        }}
+          onChange={(key) => {
+            const nextTab = key as SettingsTab;
+            setTab(nextTab);
+            if (
+              nextTab !== "business-costs" &&
+              new URLSearchParams(window.location.search).get("tab") === "business-costs"
+            ) {
+              const url = new URL(window.location.href);
+              url.searchParams.delete("tab");
+              window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+            }
+          }}
       />
 
       {message && <div className="fp-settings-global-message">{message}</div>}
@@ -1107,9 +1310,10 @@ async function removeAvatar() {
                   <span>SHARED COMPANY ACCOUNTING</span>
                   <h2>Business Costs & Fees</h2>
                   <p className="fp-settings-copy">
-                    Company fees and fixed weekly costs are shared across your
-                    MileVoxa workspace. Dashboard, Weekly Settlement, and Load
-                    Profitability use them when showing business results.
+                    Company fees are shared across your MileVoxa workspace.
+                    Assign each fixed weekly expense to its truck so truck
+                    reports include the correct lease costs. Changes apply to
+                    the selected current or future week; completed weeks stay locked.
                   </p>
                 </div>
                 <div className="fp-company-role-badge">{role}</div>
@@ -1120,6 +1324,16 @@ async function removeAvatar() {
                   MileVoxa could not read the shared company fee/fixed-expense
                   tables. Verify <b>company_fee_settings</b> and{" "}
                   <b>weekly_fixed_expenses</b> in Supabase.
+                </div>
+              )}
+              {!fixedExpenseRatesReady && (
+                <div className="fp-settings-warning">
+                  Apply <b>supabase_fixed_expense_rate_history_setup.sql</b> before changing weekly prices. This enables dated rates and preserves earlier weeks.
+                </div>
+              )}
+              {!fixedExpenseTruckAssignmentReady && (
+                <div className="fp-settings-warning">
+                  Apply <b>supabase_fixed_expense_truck_assignment_setup.sql</b> before assigning lease expenses to trucks.
                 </div>
               )}
 
@@ -1281,174 +1495,262 @@ async function removeAvatar() {
 
               <div className="fp-company-form-section">
                 <div className="fp-company-section-title">
-                  <strong>Weekly Fixed Expenses</strong>
+                  <strong>Weekly fixed costs</strong>
                   <span>
-                    Recurring weekly costs deducted from gross revenue:
-                    insurance, truck rent, office expense and similar costs.
+                    Recurring weekly costs such as a truck lease, trailer rent, or insurance.
                   </span>
                 </div>
 
-                <div className="fp-fixed-expense-presets">
-                  <span>Quick add:</span>
-                  {[
-                    "Insurance",
-                    "Bobtail Insurance",
-                    "IFTA",
-                    "OAI",
-                    "Office Expense",
-                    "Truck Rent",
-                  ].map((name) => (
-                    <button
-                      key={name}
-                      type="button"
-                      disabled={!owner}
-                      onClick={() => addPresetFixedExpense(name)}
-                    >
-                      + {name}
-                    </button>
-                  ))}
+                {fixedExpenses.some((expense) => !expense.truck_id) && (
+                  <div className="fp-settings-warning">
+                    Some existing fixed expenses are unassigned. They remain in
+                    company-wide reports but are excluded from selected-truck
+                    reports until you assign them.
+                  </div>
+                )}
+
+                <section
+                  className="fp-fixed-truck-assignment-check"
+                  aria-labelledby="fp-fixed-truck-assignment-title"
+                >
+                  <div className="fp-fixed-truck-assignment-heading">
+                    <div>
+                      <h3 id="fp-fixed-truck-assignment-title">Your fleet</h3>
+                      <p>Filter trucks by whether a weekly fixed cost is set.</p>
+                    </div>
+                    <span className="fp-fixed-truck-assignment-count">
+                      {fixedExpenseTruckAssignmentReady
+                        ? `${assignedTruckCount} with costs · ${unassignedTruckCount} with none`
+                        : "Assignment data unavailable"}
+                    </span>
+                  </div>
+
+                  {fixedExpenseTruckAssignmentReady ? (
+                    <div className="fp-fixed-truck-picker">
+                      <label htmlFor="fp-fixed-truck-filter">Show costs for</label>
+                      <select
+                        id="fp-fixed-truck-filter"
+                        value={fixedExpenseAssignmentFilter}
+                        onChange={(event) => setFixedExpenseAssignmentFilter(event.target.value as FixedExpenseAssignmentFilter)}
+                      >
+                        <option value="all">All trucks ({companyTrucks.length})</option>
+                        {companyTrucks.map((truck) => {
+                          const expenseCount = truckExpenseAssignments.find((assignment) => assignment.id === truck.id)?.expenses.length ?? 0;
+                          return (
+                            <option key={truck.id} value={`truck:${truck.id}`}>
+                              Truck #{truck.unit_number}{expenseCount ? ` · ${expenseCount} weekly cost${expenseCount === 1 ? "" : "s"}` : " · no costs set"}
+                            </option>
+                          );
+                        })}
+                        <option value="missing">No cost set ({unassignedTruckCount})</option>
+                        <option value="unassigned">Company / unassigned costs ({unassignedExpenseCount})</option>
+                      </select>
+                    </div>
+                  ) : (
+                    <div className="fp-settings-warning">
+                      Apply the truck-assignment migration to see assignment status by truck.
+                    </div>
+                  )}
+                </section>
+
+                <div className="fp-fixed-expense-toolbar">
+                  <p>Costs are grouped by truck. Choose Edit to change a cost or its start week.</p>
+                  <button
+                    type="button"
+                    className="fp-fixed-expense-add-trigger"
+                    disabled={!owner || (!addFixedExpenseOpen && (!fixedExpenseRatesReady || !fixedExpenseTruckAssignmentReady || Boolean(editingFixedExpense)))}
+                    aria-expanded={addFixedExpenseOpen}
+                    onClick={() => {
+                      if (addFixedExpenseOpen) {
+                        setAddFixedExpenseOpen(false);
+                        setNewFixedName("");
+                        setNewFixedAmount("");
+                        setNewFixedTruckId("");
+                        setNewFixedEffectiveWeek(currentMondayIsoDate());
+                      } else {
+                        setAddFixedExpenseOpen(true);
+                      }
+                    }}
+                  >
+                    {addFixedExpenseOpen ? "Cancel" : "+ Add fixed expense"}
+                  </button>
                 </div>
 
                 <div className="fp-fixed-expense-list">
-                  {fixedExpenses.map((row, index) => (
-                    <div key={row.id || `new-${index}`} className="fp-fixed-expense-row">
-                      <div className="fp-fixed-expense-main">
-                        <input
-                          aria-label="Fixed expense name"
-                          value={row.name}
-                          disabled={!owner}
-                          onChange={(event) =>
-                            setFixedExpenses((current) =>
-                              current.map((item, itemIndex) =>
-                                itemIndex === index
-                                  ? { ...item, name: event.target.value }
-                                  : item
-                              )
-                            )
-                          }
-                        />
+                  {fixedExpenseGroups.map((group) => (
+                    <section key={group.key} className="fp-fixed-expense-group">
+                      <div className="fp-fixed-expense-group-heading">
+                        <strong>{group.label}</strong>
+                        <span className={group.expenses.length ? "has-costs" : "no-costs"}>
+                          {group.expenses.length
+                            ? `${group.expenses.length} weekly cost${group.expenses.length === 1 ? "" : "s"}`
+                            : "No cost set"}
+                        </span>
+                      </div>
+                      {group.expenses.length > 0 ? (
+                        <div className="fp-fixed-expense-group-list">
+                        {group.expenses.map((row) => {
+                          const isEditing = editingFixedExpense?.id === row.id;
+                          const draft = editingFixedExpense?.id === row.id ? editingFixedExpense : row;
+                          const assignedTruck = companyTrucks.find((truck) => truck.id === row.truck_id);
 
-                        <div className="fp-business-money-input">
-                          <b>$</b>
-                          <input
-                            aria-label={`${row.name} weekly amount`}
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={row.amount}
-                            disabled={!owner}
-                            onChange={(event) =>
-                              setFixedExpenses((current) =>
-                                current.map((item, itemIndex) =>
-                                  itemIndex === index
-                                    ? {
-                                        ...item,
-                                        amount:
-                                          Number(event.target.value) || 0,
-                                      }
-                                    : item
-                                )
-                              )
-                            }
-                          />
-                          <em>/ week</em>
+                          return (
+                            <article key={row.id} className={`fp-fixed-expense-row ${isEditing ? "editing" : ""}`}>
+                              {isEditing ? (
+                                <>
+                                  <div className="fp-fixed-expense-main">
+                                    <label>
+                                      <span>Expense name</span>
+                                      <input
+                                        aria-label="Fixed expense name"
+                                        value={draft.name}
+                                        disabled={!owner}
+                                        onChange={(event) => setEditingFixedExpense((current) => current?.id === row.id ? { ...current, name: event.target.value } : current)}
+                                      />
+                                    </label>
+                                    <label>
+                                      <span>Weekly price</span>
+                                      <div className="fp-business-money-input">
+                                        <b>$</b>
+                                        <input
+                                          aria-label={`${row.name} weekly amount`}
+                                          type="number"
+                                          min="0"
+                                          step="0.01"
+                                          value={draft.amount}
+                                          disabled={!owner}
+                                          onChange={(event) => setEditingFixedExpense((current) => current?.id === row.id ? { ...current, amount: Number(event.target.value) || 0 } : current)}
+                                        />
+                                        <em>/ week</em>
+                                      </div>
+                                    </label>
+                                    <label className="fp-fixed-effective-date">
+                                      <span>Truck</span>
+                                      <select
+                                        aria-label={`${row.name} assigned truck`}
+                                        value={draft.truck_id || ""}
+                                        disabled={!owner || !fixedExpenseTruckAssignmentReady}
+                                        onChange={(event) => setEditingFixedExpense((current) => current?.id === row.id ? { ...current, truck_id: event.target.value || null } : current)}
+                                      >
+                                        <option value="">Company / unassigned</option>
+                                        {companyTrucks.map((truck) => <option key={truck.id} value={truck.id}>Truck #{truck.unit_number}</option>)}
+                                      </select>
+                                    </label>
+                                    <label className="fp-fixed-effective-date">
+                                      <span>Price starts week of</span>
+                                      <input
+                                        aria-label={`${row.name} effective week start`}
+                                        type="date"
+                                        value={draft.effective_week_start}
+                                        min={currentMondayIsoDate()}
+                                        disabled={!owner}
+                                        onChange={(event) => setEditingFixedExpense((current) => current?.id === row.id ? { ...current, effective_week_start: event.target.value } : current)}
+                                      />
+                                    </label>
+                                  </div>
+                                  <div className="fp-fixed-expense-actions">
+                                    <label className="fp-fixed-expense-active-control">
+                                      <input
+                                        type="checkbox"
+                                        checked={draft.is_active}
+                                        disabled={!owner}
+                                        onChange={() => setEditingFixedExpense((current) => current?.id === row.id ? { ...current, is_active: !current.is_active } : current)}
+                                      />
+                                      <span>Active</span>
+                                    </label>
+                                    <button type="button" className="fp-fixed-save" disabled={saving || !owner || !fixedExpenseRatesReady || !fixedExpenseTruckAssignmentReady} onClick={() => void saveFixedExpense(draft)}>Save changes</button>
+                                    <button type="button" className="fp-fixed-delete" disabled={saving || !owner || !row.id || !fixedExpenseRatesReady} onClick={() => void deleteFixedExpense(draft)}>End expense</button>
+                                    <button type="button" className="fp-fixed-cancel" onClick={() => setEditingFixedExpense(null)}>Cancel</button>
+                                  </div>
+                                </>
+                              ) : (
+                                <div className="fp-fixed-expense-summary">
+                                  <div className="fp-fixed-expense-summary-name">
+                                    <strong>{row.name}</strong>
+                                    <span>{assignedTruck ? `Truck #${assignedTruck.unit_number}` : "Company / unassigned"}</span>
+                                  </div>
+                                  <div className="fp-fixed-expense-summary-price">
+                                    <strong>{formatMoney(row.amount)}</strong>
+                                    <span>per week</span>
+                                  </div>
+                                  <span className={`fp-fixed-expense-status ${row.is_active ? "active" : "inactive"}`}>
+                                    {row.is_active ? "Active" : "Ended"}
+                                  </span>
+                                  <button type="button" className="fp-fixed-expense-edit" disabled={!owner || !row.id || Boolean(editingFixedExpense) || addFixedExpenseOpen} onClick={() => setEditingFixedExpense({ ...row })}>
+                                    Edit
+                                  </button>
+                                </div>
+                              )}
+                            </article>
+                          );
+                        })}
                         </div>
-                      </div>
-
-                      <div className="fp-fixed-expense-actions">
-                        <button
-                          type="button"
-                          className={`fp-business-cost-toggle ${
-                            row.is_active ? "on" : ""
-                          }`}
-                          disabled={!owner}
-                          aria-label={`${row.is_active ? "Disable" : "Enable"} ${row.name}`}
-                          onClick={() =>
-                            setFixedExpenses((current) =>
-                              current.map((item, itemIndex) =>
-                                itemIndex === index
-                                  ? {
-                                      ...item,
-                                      is_active: !item.is_active,
-                                    }
-                                  : item
-                              )
-                            )
-                          }
-                        >
-                          <i />
-                        </button>
-
-                        <button
-                          type="button"
-                          className="fp-fixed-save"
-                          disabled={saving || !owner}
-                          onClick={() => void saveFixedExpense(row)}
-                        >
-                          Save
-                        </button>
-
-                        <button
-                          type="button"
-                          className="fp-fixed-delete"
-                          disabled={saving || !owner || !row.id}
-                          onClick={() => void deleteFixedExpense(row)}
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    </div>
+                      ) : (
+                        <p className="fp-fixed-truck-no-cost-note">
+                          No weekly cost is set for this truck. Add one only if it has a recurring lease or fee.
+                        </p>
+                      )}
+                    </section>
                   ))}
+
+                  {fixedExpenseGroups.length === 0 && fixedExpenses.length > 0 && (
+                    <div className="fp-fixed-expense-empty">No trucks match this filter.</div>
+                  )}
 
                   {fixedExpenses.length === 0 && (
                     <div className="fp-fixed-expense-empty">
-                      No weekly fixed expenses are stored yet. Add the costs
-                      your company pays every week.
+                      No weekly fixed costs yet. Add one only if your business has a recurring cost.
                     </div>
                   )}
                 </div>
 
-                <div className="fp-fixed-expense-add">
-                  <div>
-                    <label>
-                      <span>Expense Name</span>
-                      <input
-                        value={newFixedName}
-                        disabled={!owner}
-                        placeholder="e.g. Trailer Rent"
-                        onChange={(event) =>
-                          setNewFixedName(event.target.value)
-                        }
-                      />
-                    </label>
-                    <label>
-                      <span>Weekly Amount</span>
-                      <div className="fp-business-money-input">
-                        <b>$</b>
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          disabled={!owner}
-                          placeholder="0.00"
-                          value={newFixedAmount}
-                          onChange={(event) =>
-                            setNewFixedAmount(event.target.value)
-                          }
-                        />
-                        <em>/ week</em>
-                      </div>
-                    </label>
+                {addFixedExpenseOpen && (
+                  <div className="fp-fixed-expense-add">
+                    <div className="fp-fixed-expense-add-heading">
+                      <strong>Add a weekly fixed cost</strong>
+                      <p>Select the truck and enter the weekly price and its start week.</p>
+                    </div>
+                    <div className="fp-fixed-expense-presets">
+                      <span>Quick fill:</span>
+                      {["Truck Lease", "Trailer Rent", "Insurance", "Bobtail Insurance", "IFTA", "OAI"].map((preset) => (
+                        <button key={preset} type="button" disabled={!owner} onClick={() => addPresetFixedExpense(preset)}>{preset}</button>
+                      ))}
+                    </div>
+                    <div className="fp-fixed-expense-add-fields">
+                      <label>
+                        <span>Truck</span>
+                        <select value={newFixedTruckId} disabled={!owner || !fixedExpenseTruckAssignmentReady} onChange={(event) => setNewFixedTruckId(event.target.value)}>
+                          <option value="">Choose a truck</option>
+                          {companyTrucks.map((truck) => <option key={truck.id} value={truck.id}>Truck #{truck.unit_number}</option>)}
+                        </select>
+                      </label>
+                      <label>
+                        <span>Expense name</span>
+                        <input value={newFixedName} disabled={!owner} placeholder="e.g. Truck lease" onChange={(event) => setNewFixedName(event.target.value)} />
+                      </label>
+                      <label>
+                        <span>Weekly price</span>
+                        <div className="fp-business-money-input">
+                          <b>$</b>
+                          <input type="number" min="0" step="0.01" disabled={!owner} placeholder="0.00" value={newFixedAmount} onChange={(event) => setNewFixedAmount(event.target.value)} />
+                          <em>/ week</em>
+                        </div>
+                      </label>
+                      <label>
+                        <span>Price starts week of</span>
+                        <input type="date" min={currentMondayIsoDate()} disabled={!owner} value={newFixedEffectiveWeek} onChange={(event) => setNewFixedEffectiveWeek(event.target.value)} />
+                      </label>
+                    </div>
+                    <button
+                      type="button"
+                      className="fp-fixed-expense-submit"
+                      disabled={saving || !owner || !fixedExpenseRatesReady || !fixedExpenseTruckAssignmentReady || !newFixedName.trim() || !newFixedTruckId}
+                      onClick={() => void addFixedExpense()}
+                    >
+                      {saving ? "Saving..." : "Save fixed expense"}
+                    </button>
                   </div>
-
-                  <button
-                    type="button"
-                    disabled={saving || !owner || !newFixedName.trim()}
-                    onClick={() => void addFixedExpense()}
-                  >
-                    + Add Fixed Expense
-                  </button>
-                </div>
+                )}
               </div>
 
               {!owner && (

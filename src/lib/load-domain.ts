@@ -1,4 +1,5 @@
 import { monday, parseDate, dbDate } from "@/lib/fleetpilot-week";
+import { latestFixedExpenseRateForWeek } from "@/lib/fixed-expense-rate";
 
 export const US_STATE_CODES = new Set([
   "AL","AK","AZ","AR","CA","CO","CT","DE","FL","GA","HI","ID","IL","IN","IA",
@@ -25,9 +26,19 @@ export type LoadExpenseLike = {
 };
 
 export type FixedExpenseLike = {
+  id?: string | null;
   amount?: number | string | null;
   is_active?: boolean | null;
   active?: boolean | null;
+};
+
+export type FixedExpenseRateLike = {
+  id?: string | null;
+  weekly_fixed_expense_id?: string | null;
+  amount?: number | string | null;
+  is_active?: boolean | null;
+  effective_week_start?: string | null;
+  created_at?: string | null;
 };
 
 export type LoadFeeSettingsLike = {
@@ -95,6 +106,18 @@ export function normalizeUsLocation(input: string):
   }
 
   return { ok: true, value: `${city}, ${state}` };
+}
+
+export function normalizeUsLocationOrZip(input: string):
+  | { ok: true; value: string }
+  | { ok: false; error: string } {
+  const raw = input.trim().replace(/\s+/g, " ");
+  if (/^\d{5}$/.test(raw)) return { ok: true, value: raw };
+  return normalizeUsLocation(raw);
+}
+
+export function isUsZipCode(input: string) {
+  return /^\d{5}$/.test(input.trim());
 }
 
 export function normalizeMiles(value: unknown) {
@@ -187,7 +210,7 @@ function activeFixed(row: FixedExpenseLike) {
 
 function isAllocatableDirectCategory(category?: string | null) {
   const key = (category || "").trim().toLowerCase();
-  return key.includes("fuel") || key.includes("toll");
+  return key === "def" || key.includes("diesel exhaust fluid") || key.includes("fuel") || key.includes("toll");
 }
 
 function weekKey(value?: string | null) {
@@ -199,6 +222,7 @@ export function calculateLoadProfitabilityMap({
   loads,
   expenses,
   fixedExpenses,
+  fixedExpenseRates = [],
   feeSettings,
   odometers = [],
   expenseSourceAvailable = true,
@@ -209,6 +233,7 @@ export function calculateLoadProfitabilityMap({
   loads: LoadLike[];
   expenses: LoadExpenseLike[];
   fixedExpenses: FixedExpenseLike[];
+  fixedExpenseRates?: FixedExpenseRateLike[];
   feeSettings?: LoadFeeSettingsLike | null;
   odometers?: LoadOdometerLike[];
   expenseSourceAvailable?: boolean;
@@ -218,9 +243,22 @@ export function calculateLoadProfitabilityMap({
 }) {
   const result = new Map<string, LoadProfitResult>();
 
-  const fixedWeekly = fixedExpenses
-    .filter(activeFixed)
-    .reduce((sum, row) => sum + n(row.amount), 0);
+  const fixedForWeek = (weekStart: string) =>
+    fixedExpenses.reduce((sum, expense) => {
+      const applicableRate = expense.id
+        ? latestFixedExpenseRateForWeek(
+            fixedExpenseRates.filter((rate) => rate.weekly_fixed_expense_id === expense.id),
+            weekStart
+          )
+        : undefined;
+      const amount = applicableRate?.amount ?? expense.amount;
+      const hasRateHistory = fixedExpenseRates.some(
+        (rate) => rate.weekly_fixed_expense_id === expense.id
+      );
+      const isActive = applicableRate?.is_active ??
+        (hasRateHistory ? false : activeFixed(expense));
+      return isActive ? sum + n(amount) : sum;
+    }, 0);
 
   const revenueFeePercent =
     feeSettings?.revenue_fee_percent == null
@@ -391,7 +429,7 @@ export function calculateLoadProfitabilityMap({
     const allocatedSharedFuelAndTolls =
       (sharedFuelAndTollsByWeek.get(key) || 0) * mileageShare;
 
-    const allocatedFixed = fixedWeekly * mileageShare;
+    const allocatedFixed = fixedForWeek(key) * mileageShare;
 
     // Revenue fee is inherently revenue-based, so each load receives its own
     // exact percentage instead of a mileage-weighted approximation.

@@ -10,10 +10,12 @@ export default function ReportPeriodControls({
   period,
   anchor,
   periodLabel,
+  selectedTruckIds,
 }: {
   period: Period;
   anchor: string;
   periodLabel: string;
+  selectedTruckIds: string[];
 }) {
   const router = useRouter();
   const [selectedDate, setSelectedDate] = useState(anchor);
@@ -28,6 +30,9 @@ export default function ReportPeriodControls({
     const params = new URLSearchParams();
     params.set("period", nextPeriod);
     params.set("date", nextDate);
+    for (const truckId of selectedTruckIds) {
+      params.append("truck", truckId);
+    }
     router.push(`/reports?${params.toString()}`);
   }
 
