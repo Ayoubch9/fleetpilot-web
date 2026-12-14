@@ -451,6 +451,23 @@ body:has(.mv-settle-control-center) .fp-settle-filter-portal :is(h3,p,label>span
 .mv-settle-control-center .fp-settle-overview-grid .mv-kpi-note,
 .mv-settle-control-center .fp-settle-overview-grid .mv-kpi-tile:nth-child(n+5) .mv-kpi-note{font-size:11px!important;line-height:1.4!important}
 .mv-settle-control-center .fp-settle-flow-step span{font-size:12px!important;line-height:1.35!important}
+/* Keep the revenue-to-profit figures in a stable amount column on smaller screens. */
+@media(max-width:1279px){
+  .mv-settle-control-center .fp-settle-flow{
+    display:grid!important;
+    grid-template-columns:minmax(0,1fr)!important;
+    gap:8px!important;
+  }
+  .mv-settle-control-center .fp-settle-flow-arrow{display:none!important}
+  .mv-settle-control-center .fp-settle-flow-step{
+    display:grid!important;
+    grid-template-columns:minmax(0,1fr) max-content!important;
+    align-items:center!important;
+    gap:12px!important;
+  }
+  .mv-settle-control-center .fp-settle-flow-step span{min-width:0!important}
+  .mv-settle-control-center .fp-settle-flow-step strong{text-align:right!important}
+}
 @media(max-width:743px){
   .mv-settle-control-center .fp-settle-weekly-overview{padding:16px!important}
   .mv-settle-control-center .fp-settle-overview-grid .mv-kpi-tile:nth-child(n+5){grid-column:1 / -1!important}

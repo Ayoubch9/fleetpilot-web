@@ -105,5 +105,6 @@
   "us-city-state-autocomplete.test.cjs",
   "us-city-undefined-fallback.test.cjs",
   "week-finance-runtime-import.test.cjs",
-  "weekly-odometer.test.cjs"
+  "weekly-odometer.test.cjs",
+  "weekly-settlement-flow-responsive.test.cjs"
 ]
