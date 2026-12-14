@@ -5,6 +5,7 @@
   "contact-legal-404.test.cjs",
   "dashboard-domain.test.cjs",
   "dashboard-profit-tone.test.cjs",
+  "dashboard-weekly-revenue-expense.test.cjs",
   "dashboard-real-sparklines.test.cjs",
   "dashboard-recent-loads-typography.test.cjs",
   "dashboard-recent-loads-width.test.cjs",

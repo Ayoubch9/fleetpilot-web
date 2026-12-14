@@ -277,6 +277,7 @@
 
   .mv-app-shell.mv-app-shell .fp-sidebar-fixed {
     display: flex !important;
+    flex-direction: column !important;
     width: 184px !important;
   }
 

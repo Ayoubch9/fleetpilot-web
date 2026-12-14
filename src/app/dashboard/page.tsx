@@ -30,6 +30,7 @@ import {
   fetchDashboardFleetSupport,
   fetchDashboardTrendHistory,
   fetchWeekLedger,
+  type DashboardTrendPoint,
 } from "@/lib/week-ledger";
 
 type SearchParams = Promise<{
@@ -421,7 +422,7 @@ export default async function DashboardPage({
         title="Revenue vs Expenses"
       >
         <div className="px-4 pb-4">
-          <BarChart revenue={grossRevenue} expenses={totalExpenses} profit={netProfit} weekStart={selectedWeekStart} />
+          <BarChart points={dashboardTrendPoints} />
         </div>
       </SectionPanel>
 
@@ -889,35 +890,26 @@ function MetricMiniChart({
 }
 
 const revenueChartColors = {
-  revenue: "#102238",
-  expenses: "#D97706",
-  profit: "#10B981",
+  revenue: CHART_PALETTE.navy,
+  expenses: "#10B981",
 } as const;
 
 function BarChart({
-  revenue,
-  expenses,
-  profit,
-  weekStart,
+  points,
 }: {
-  revenue: number;
-  expenses: number;
-  profit: number;
-  weekStart: Date;
+  points: DashboardTrendPoint[];
 }) {
-  const revenueFactors = [0.38, 0.55, 0.60, 0.72, 0.83, 0.91, 1];
-  const expenseFactors = [0.34, 0.49, 0.58, 0.70, 0.80, 0.88, 1];
-  const profitFactors = [0.30, 0.44, 0.55, 0.68, 0.76, 0.85, 1];
-
-  const revenueSeries = revenueFactors.map((factor) => revenue * factor);
-  const expenseSeries = expenseFactors.map((factor) => expenses * factor);
-  const profitSeries = profitFactors.map((factor) => Math.max(profit, 0) * factor);
+  const chartPoints = points.slice(-5);
+  const noActivity = chartPoints.every(
+    (point) => point.grossRevenue === 0 && point.totalExpenses === 0
+  );
 
   const rawMax = Math.max(
     4000,
-    ...revenueSeries,
-    ...expenseSeries,
-    ...profitSeries,
+    ...chartPoints.flatMap((point) => [
+      point.grossRevenue,
+      point.totalExpenses,
+    ]),
     1
   );
 
@@ -926,10 +918,12 @@ function BarChart({
 
   return (
     <div className="pt-1">
-      <div className="mb-3 flex items-center justify-center gap-5 text-[9px] font-[600] text-[#60728a]">
-        <ChartLegend color={revenueChartColors.revenue} label="Revenue" />
-        <ChartLegend color={revenueChartColors.expenses} label="Expenses" />
-        <ChartLegend color={revenueChartColors.profit} label="Profit" />
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-[9px] font-[600] text-[#60728a]">
+        <span>{chartPoints.length} recent weeks · Monday–Sunday</span>
+        <span className="flex items-center gap-4">
+          <ChartLegend color={revenueChartColors.revenue} label="Revenue" />
+          <ChartLegend color={revenueChartColors.expenses} label="Expenses" />
+        </span>
       </div>
 
       <div className="grid grid-cols-[34px_minmax(0,1fr)] gap-2">
@@ -959,54 +953,73 @@ function BarChart({
               />
             ))}
 
-            {Array.from({ length: 8 }).map((_, index) => (
-              <div
-                key={`vertical-${index}`}
-                className="absolute bottom-0 top-0 border-l border-[#e7edf3]"
-                style={{ left: `${(index / 7) * 100}%` }}
-              />
-            ))}
+            <div
+              className="absolute inset-0 grid items-end px-[10px]"
+              style={{
+                gridTemplateColumns: `repeat(${Math.max(chartPoints.length, 1)}, minmax(0, 1fr))`,
+              }}
+            >
+              {chartPoints.map((point) => {
+                const start = parseDate(point.weekStart);
+                const range = start
+                  ? `${displayDate(start)} – ${displayDate(weekEnd(start))}`
+                  : point.weekStart;
+                const detail = `${range}: Revenue ${money(point.grossRevenue)}, Expenses ${money(point.totalExpenses)}`;
+                const labelsAreClose =
+                  Math.abs(point.grossRevenue - point.totalExpenses) / chartMax * 176 < 10;
 
-            <div className="absolute inset-0 grid grid-cols-7 items-end px-[10px]">
-              {revenueSeries.map((revenueValue, index) => (
-                <div
-                  key={index}
-                  className="flex h-full items-end justify-center gap-[4px]"
-                >
-                  <ChartBar
-                    value={revenueValue}
-                    max={chartMax}
-                    color={revenueChartColors.revenue}
-                  />
-                  <ChartBar
-                    value={expenseSeries[index]}
-                    max={chartMax}
-                    color={revenueChartColors.expenses}
-                  />
-                  <ChartBar
-                    value={profitSeries[index]}
-                    max={chartMax}
-                    color={revenueChartColors.profit}
-                  />
+                return (
+                  <div
+                    key={point.weekStart}
+                    role="group"
+                    aria-label={detail}
+                    title={detail}
+                    className="flex h-full items-end justify-center gap-[4px]"
+                  >
+                    <ChartBar
+                      value={point.grossRevenue}
+                      max={chartMax}
+                      color={revenueChartColors.revenue}
+                      labelOffset={labelsAreClose ? 8 : 0}
+                    />
+                    <ChartBar
+                      value={point.totalExpenses}
+                      max={chartMax}
+                      color={revenueChartColors.expenses}
+                    />
+                  </div>
+                );
+              })}
+              {chartPoints.length === 0 && (
+                <div className="flex h-full items-center justify-center text-[9px] font-[600] text-[#71839a]">
+                  No weekly data is available yet.
                 </div>
-              ))}
+              )}
+              {noActivity && chartPoints.length > 0 && (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                  <span className="rounded-full border border-[#d7e1eb] bg-[#f8fafc]/95 px-3 py-1.5 text-[9px] font-[600] text-[#71839a]">
+                    No revenue or expenses recorded in these weeks
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 
-          <div className="mt-2 grid grid-cols-7 px-[2px] text-center text-[8px] font-[500] text-[#71839a]">
-            {Array.from({ length: 7 }).map((_, index) => {
-              const date = new Date(weekStart);
-              date.setDate(weekStart.getDate() + index);
-
+          <div
+            className="mt-2 grid px-[2px] text-center text-[8px] font-[500] text-[#71839a]"
+            style={{
+              gridTemplateColumns: `repeat(${Math.max(chartPoints.length, 1)}, minmax(0, 1fr))`,
+            }}
+          >
+            {chartPoints.map((point) => {
+              const start = parseDate(point.weekStart);
               return (
-                <span key={index}>
-                  {new Intl.DateTimeFormat("en-US", {
-                    month: "short",
-                    day: "numeric",
-                  }).format(date)}
+                <span key={point.weekStart} title={point.weekStart}>
+                  {start ? displayDate(start) : point.weekStart}
                 </span>
               );
             })}
+            {chartPoints.length === 0 && <span>—</span>}
           </div>
         </div>
       </div>
@@ -1018,22 +1031,48 @@ function ChartBar({
   value,
   max,
   color,
+  labelOffset = 0,
 }: {
   value: number;
   max: number;
   color: string;
+  labelOffset?: number;
 }) {
-  const height = Math.max(2.5, Math.min(100, (value / max) * 100));
+  const height = value > 0 ? Math.max(2.5, Math.min(100, (value / max) * 100)) : 0;
 
   return (
     <div
-      className="w-[10px] rounded-t-[1.5px]"
-      style={{
-        height: `${height}%`,
-        backgroundColor: color,
-      }}
-    />
+      className="relative h-full w-[10px] flex-none"
+    >
+      {value > 0 && (
+        <span
+          aria-hidden="true"
+          className="absolute left-1/2 z-10 -translate-x-1/2 whitespace-nowrap font-mono text-[6px] font-[700] leading-[7px]"
+          style={{
+            bottom: `calc(${height}% + ${labelOffset + 2}px)`,
+            color,
+          }}
+        >
+          {formatChartAmount(value)}
+        </span>
+      )}
+      <span
+        className="absolute bottom-0 left-0 right-0 rounded-t-[1.5px]"
+        style={{
+          height: `${height}%`,
+          backgroundColor: color,
+        }}
+      />
+    </div>
   );
+}
+
+function formatChartAmount(value: number) {
+  if (value >= 1000) {
+    return `$${(value / 1000).toFixed(1).replace(/\.0$/, "")}k`;
+  }
+
+  return `$${Math.round(value)}`;
 }
 
 function ChartLegend({
