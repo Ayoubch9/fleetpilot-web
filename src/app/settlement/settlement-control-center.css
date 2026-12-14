@@ -333,8 +333,9 @@
 .mv-settle-control-center .fp-settle-deposit-summary>div.cash span{font:500 12px/1.5 var(--mv-control-mono),monospace!important;color:#475569!important}
 .mv-settle-control-center .fp-settle-deposit-summary>div.cash strong{font:700 18px/1.35 var(--mv-control-mono),monospace!important;color:#3B82F6!important;white-space:nowrap}
 .mv-settle-control-center .fp-settle-deposit-note{font-size:11px!important;color:#475569!important;line-height:1.5}
-.mv-settle-control-center .fp-settle-cost-row{display:flex;gap:8px;padding:8px 0!important;font:500 12px var(--mv-control-mono),monospace!important;color:#334155!important}
-.mv-settle-control-center .fp-settle-cost-row strong{font-size:12px!important;color:#102238!important;white-space:nowrap}
+.mv-settle-control-center .fp-settle-cost-list{min-width:0}
+.mv-settle-control-center .fp-settle-cost-row{display:grid!important;grid-template-columns:22px minmax(0,1fr) max-content;align-items:center;gap:8px;min-width:0;padding:8px 0!important;font:500 12px var(--mv-control-mono),monospace!important;color:#334155!important}
+.mv-settle-control-center .fp-settle-cost-row strong{justify-self:end;text-align:right;font-size:12px!important;color:#102238!important;white-space:nowrap}
 .mv-settle-control-center .fp-settle-cost-row strong.positive{color:#059669!important}
 .mv-settle-control-center .fp-settle-rank{background:#EDF2F7!important;color:#475569!important;font-size:10px!important}
 .mv-settle-control-center .fp-settle-overview-legend{font-size:11px!important;color:#475569!important}
@@ -358,8 +359,27 @@
 /* Portals are outside the page wrapper, so scope through the document. */
 body:has(.mv-settle-control-center) .fp-settle-filter-portal{font-family:"Plus Jakarta Sans",sans-serif;background:#F8FAFC;border-color:#CBD5E1;border-radius:12px}
 body:has(.mv-settle-control-center) .fp-settle-filter-portal :is(h3,p,label>span,input,button){font-size:12px!important}
-@media(max-width:1279px){.mv-settle-control-center .fp-settle-layout{grid-template-columns:minmax(0,1fr)!important}.mv-settle-control-center .fp-settle-right-rail{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important}}
-@media(max-width:743px){.mv-settle-control-center.fp-settle-page{padding:20px 16px 90px!important}.mv-settle-control-center .fp-settle-heading{align-items:flex-start;flex-direction:column}.mv-settle-control-center .fp-settle-title{font-size:24px!important}.mv-settle-control-center .fp-settle-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.mv-settle-control-center .fp-settle-filterbar{grid-template-columns:repeat(2,minmax(0,1fr))!important}.mv-settle-control-center .fp-settle-search{grid-column:1 / -1!important}.mv-settle-control-center .fp-settle-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.mv-settle-control-center .fp-settle-right-rail{grid-template-columns:minmax(0,1fr)!important}.mv-settle-control-center .fp-settle-table-heading{align-items:flex-start;flex-direction:column}.mv-settle-control-center .fp-settle-flow{display:grid!important;grid-template-columns:1fr!important}.mv-settle-control-center .fp-settle-flow-arrow{display:none!important}}
+@media(max-width:1279px){
+  .mv-settle-control-center .fp-settle-layout{grid-template-columns:minmax(0,1fr)!important}
+  .mv-settle-control-center .fp-settle-right-rail{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .mv-settle-control-center .fp-settle-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .mv-settle-control-center .fp-settle-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .mv-settle-control-center .fp-settle-filterbar{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .mv-settle-control-center .fp-settle-search,.mv-settle-control-center .fp-settle-sort{grid-column:1 / -1!important}
+  .mv-settle-control-center .fp-settle-flow{grid-template-columns:minmax(0,1fr) 26px minmax(0,1fr) 26px minmax(0,1fr)!important}
+}
+@media(min-width:744px) and (max-width:1023px){
+  /* Match the fixed rail and content offset after the shared shell's tablet
+     rules. The shared selector otherwise wins at equal specificity and lets
+     the desktop row direction squeeze navigation into a narrow strip. */
+  body:has(.mv-settle-control-center) .mv-app-shell.mv-app-shell .fp-sidebar-fixed{width:184px!important;flex-direction:column!important}
+  body:has(.mv-settle-control-center) .mv-app-shell.mv-app-shell .fp-sidebar-fixed>div:first-child{width:100%!important;flex:0 0 80px!important}
+  body:has(.mv-settle-control-center) .mv-app-shell.mv-app-shell .fp-app-content{margin-left:184px!important;width:calc(100% - 184px)!important;max-width:none!important}
+  body:has(.mv-settle-control-center) .mv-app-shell.mv-app-shell .fp-sidebar-fixed .fp-scroll{display:block!important;flex:1 1 auto!important;min-height:0!important;visibility:visible!important;opacity:1!important}
+  body:has(.mv-settle-control-center) .mv-app-shell.mv-app-shell .fp-sidebar-fixed .fp-scroll :is(a[href],summary,button){visibility:visible!important;opacity:1!important;color:#334155!important}
+  .mv-settle-control-center .fp-settle-heading{align-items:flex-start;flex-direction:column}
+}
+@media(max-width:743px){.mv-settle-control-center.fp-settle-page{padding:20px 16px 90px!important}.mv-settle-control-center .fp-settle-heading{align-items:flex-start;flex-direction:column}.mv-settle-control-center .fp-settle-title{font-size:24px!important}.mv-settle-control-center .fp-settle-filterbar{grid-template-columns:repeat(2,minmax(0,1fr))!important}.mv-settle-control-center .fp-settle-search{grid-column:1 / -1!important}.mv-settle-control-center .fp-settle-right-rail{grid-template-columns:minmax(0,1fr)!important}.mv-settle-control-center .fp-settle-table-heading{align-items:flex-start;flex-direction:column}.mv-settle-control-center .fp-settle-flow{display:grid!important;grid-template-columns:1fr!important}.mv-settle-control-center .fp-settle-flow-arrow{display:none!important}}
 @media(max-width:479px){.mv-settle-control-center .fp-settle-kpi-grid{grid-template-columns:minmax(0,1fr)!important}}
 
 /* Keep legacy tab decoration and KPI card sizing out of this workspace. */
@@ -435,6 +455,7 @@ body:has(.mv-settle-control-center) .fp-settle-filter-portal :is(h3,p,label>span
   .mv-settle-control-center .fp-settle-weekly-overview{padding:16px!important}
   .mv-settle-control-center .fp-settle-overview-grid .mv-kpi-tile:nth-child(n+5){grid-column:1 / -1!important}
 }
+
 
 
 
