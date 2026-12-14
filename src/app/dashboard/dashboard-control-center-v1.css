@@ -375,7 +375,6 @@
   background:var(--mv-cc-border-dark);
 }
 
-.mv-control-center-dashboard .fp-dashboard-metric:nth-child(1)::before{background:var(--mv-cc-red)}
 .mv-control-center-dashboard .fp-dashboard-metric:nth-child(2)::before{background:var(--mv-cc-navy)}
 .mv-control-center-dashboard .fp-dashboard-metric:nth-child(3)::before{background:var(--mv-cc-amber)}
 .mv-control-center-dashboard .fp-dashboard-metric:nth-child(4)::before{background:var(--mv-cc-border-dark)}
@@ -412,10 +411,6 @@
   font-weight:800!important;
   line-height:1.1!important;
   letter-spacing:-.025em!important;
-}
-
-.mv-control-center-dashboard .fp-dashboard-metric:nth-child(1) .fp-dashboard-metric-value{
-  color:var(--mv-cc-red)!important;
 }
 
 .mv-control-center-dashboard .fp-dashboard-metric-change{
@@ -1418,9 +1413,6 @@
   display:none!important;
 }
 
-.mv-control-center-dashboard .fp-dashboard-metric:nth-child(1)::before{
-  background:#DC2626!important;
-}
 .mv-control-center-dashboard .fp-dashboard-metric:nth-child(2)::before{
   background:#102238!important;
 }
@@ -1465,10 +1457,6 @@
   color:#64748B!important;
 }
 
-.mv-control-center-dashboard .fp-dashboard-metric:nth-child(1) .fp-dashboard-metric-value{
-  color:#DC2626!important;
-}
-
 .mv-control-center-dashboard .fp-dashboard-metric-change{
   margin-top:4px!important;
   color:#475569!important;
@@ -1502,12 +1490,6 @@
   box-shadow:none!important;
 }
 
-.mv-control-center-dashboard .fp-dashboard-metric:nth-child(1) .fp-dashboard-metric-icon{
-  border:1px solid #FCA5A5!important;
-  background:#FEE2E2!important;
-  color:#DC2626!important;
-}
-
 .mv-control-center-dashboard .fp-dashboard-metric:nth-child(2) .fp-dashboard-metric-icon{
   border:0!important;
   background:#EDF2F7!important;
@@ -1530,6 +1512,30 @@
   display:none!important;
   width:0!important;
   height:0!important;
+}
+
+/* Net Profit color follows its value instead of always looking like a loss. */
+.mv-control-center-dashboard .fp-dashboard-metric[data-tone="green"]::before{
+  background:#059669!important;
+}
+.mv-control-center-dashboard .fp-dashboard-metric[data-tone="red"]::before{
+  background:#DC2626!important;
+}
+.mv-control-center-dashboard .fp-dashboard-metric[data-tone="green"] .fp-dashboard-metric-value{
+  color:#059669!important;
+}
+.mv-control-center-dashboard .fp-dashboard-metric[data-tone="red"] .fp-dashboard-metric-value{
+  color:#DC2626!important;
+}
+.mv-control-center-dashboard .fp-dashboard-metric[data-tone="green"] .fp-dashboard-metric-icon{
+  border:1px solid #A7F3D0!important;
+  background:#ECFDF5!important;
+  color:#059669!important;
+}
+.mv-control-center-dashboard .fp-dashboard-metric[data-tone="red"] .fp-dashboard-metric-icon{
+  border:1px solid #FCA5A5!important;
+  background:#FEE2E2!important;
+  color:#DC2626!important;
 }
 
 /* Keep the reference proportions before changing to the existing mobile layout. */
