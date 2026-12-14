@@ -75,6 +75,25 @@ export default function WeekSelector() {
   useEffect(() => {
     const fromUrl = parseDate(searchParams.get("week"));
     if (fromUrl) {
+      if (monday(fromUrl) > currentWeek) {
+        document.cookie = `fleetpilot_week=${encodeURIComponent(
+          dbDate(currentWeek)
+        )}; Path=/; Max-Age=31536000; SameSite=Lax`;
+        const params = new URLSearchParams(searchParams.toString());
+        params.delete("week");
+        const query = params.toString();
+        router.replace(query ? `${pathname}?${query}` : pathname, {
+          scroll: false,
+        });
+        return;
+      }
+
+      const selectedWeekCookie = dbDate(monday(fromUrl));
+      if (readCookie("fleetpilot_week") !== selectedWeekCookie) {
+        document.cookie = `fleetpilot_week=${encodeURIComponent(
+          selectedWeekCookie
+        )}; Path=/; Max-Age=31536000; SameSite=Lax`;
+      }
       return;
     }
 
@@ -87,10 +106,19 @@ export default function WeekSelector() {
         const params = new URLSearchParams(searchParams.toString());
         params.set("week", dbDate(safe));
         router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+      } else if (readCookie("fleetpilot_week") !== dbDate(safe)) {
+        document.cookie = `fleetpilot_week=${encodeURIComponent(
+          dbDate(safe)
+        )}; Path=/; Max-Age=31536000; SameSite=Lax`;
+        router.refresh();
       }
       return;
     }
 
+    document.cookie = `fleetpilot_week=${encodeURIComponent(
+      dbDate(currentWeek)
+    )}; Path=/; Max-Age=31536000; SameSite=Lax`;
+    router.refresh();
   }, [pathname, router, searchParams, currentWeek]);
 
   const end = addDays(selected, 6);

@@ -1,4 +1,5 @@
 import AppShell from "@/components/app-shell";
+import { cookies } from "next/headers";
 import { getMileVoxaAccount } from "@/lib/fleetpilot-account";
 import {
   dbDate,
@@ -40,10 +41,13 @@ export default async function OdometerPage({
   searchParams: SearchParams;
 }) {
   const params = await searchParams;
+  const cookieStore = await cookies();
   const { supabase, fullName, companyName, role } =
     await getMileVoxaAccount();
 
-  const start = selectedWeek(params.week);
+  const start = selectedWeek(
+    params.week ?? cookieStore.get("fleetpilot_week")?.value
+  );
   const weekStart = dbDate(start);
   const sunday = weekEnd(start);
 
